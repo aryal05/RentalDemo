@@ -124,7 +124,7 @@ export default function AdminBookings() {
   const [vehiclesLoading, setVehiclesLoading] = useState(false);
   const [vehicleSearch, setVehicleSearch] = useState('');
   const [showInspection, setShowInspection] = useState(false);
-  const [inspectionType, setInspectionType] = useState('before_trip');
+  const [inspectionType, setInspectionType] = useState<'before_trip' | 'after_trip'>('before_trip');
   const [inspectionBooking, setInspectionBooking] = useState<any>(null);
   const perPage = 8;
 
