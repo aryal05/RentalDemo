@@ -305,7 +305,6 @@ export default function AdminVehicles() {
       seats: v.seats || 5,
       vehicle_number: v.vehicle_number || '',
       location: v.location || '',
-      available: undefined,
       is_active: v.is_active !== false,
       is_top_rented: v.is_top_rented || false,
       features: v.features || ['AC', 'Bluetooth', 'USB Charging'],
