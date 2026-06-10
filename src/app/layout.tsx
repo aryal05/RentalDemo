@@ -104,11 +104,11 @@ export default function RootLayout({
               "@context": "https://schema.org",
               "@graph": [
                 {
-                  "@type": "LocalBusiness",
+                  "@type": ["LocalBusiness", "CarRental"],
                   "@id": "https://asselfdrive.com/#business",
                   "name": "ASSelf Drive",
-                  "alternateName": "ASSelf Drive Car Rental",
-                  "description": "Self drive car and vehicle rental service in Banasthali Ring Road, Kathmandu, Nepal. Affordable rates for cars, SUVs and vehicles without driver.",
+                  "alternateName": ["ASSelf Drive Car Rental", "AS Self Drive", "Self Drive Kathmandu"],
+                  "description": "Best self drive car and vehicle rental service in Banasthali Ring Road, Kathmandu, Nepal. Affordable daily rates for cars, SUVs and luxury vehicles without driver. Book online or call now!",
                   "url": "https://asselfdrive.com",
                   "telephone": "+977-9704520781",
                   "email": "info@asselfdrive.com",
@@ -133,14 +133,56 @@ export default function RootLayout({
                       "closes": "20:00"
                     }
                   ],
-                  "priceRange": "NPR $$",
+                  "priceRange": "NPR 3000 - NPR 15000",
+                  "currenciesAccepted": "NPR",
+                  "paymentAccepted": "Cash, Bank Transfer, eSewa, Khalti",
                   "image": "https://asselfdrive.com/og-image.jpg",
-                  "sameAs": [],
-                  "areaServed": {
-                    "@type": "City",
-                    "name": "Kathmandu"
+                  "sameAs": [
+                    "https://www.facebook.com/asselfdrive",
+                    "https://www.instagram.com/asselfdrive"
+                  ],
+                  "areaServed": [
+                    { "@type": "City", "name": "Kathmandu" },
+                    { "@type": "City", "name": "Lalitpur" },
+                    { "@type": "City", "name": "Bhaktapur" },
+                    { "@type": "AdministrativeArea", "name": "Bagmati Province" }
+                  ],
+                  "hasOfferCatalog": {
+                    "@type": "OfferCatalog",
+                    "name": "Self Drive Vehicle Rental",
+                    "itemListElement": [
+                      {
+                        "@type": "Offer",
+                        "itemOffered": {
+                          "@type": "Service",
+                          "name": "Self Drive Car Rental",
+                          "description": "Rent cars without driver in Kathmandu"
+                        }
+                      },
+                      {
+                        "@type": "Offer",
+                        "itemOffered": {
+                          "@type": "Service",
+                          "name": "SUV Rental Kathmandu",
+                          "description": "Self drive SUV rental for trips"
+                        }
+                      },
+                      {
+                        "@type": "Offer",
+                        "itemOffered": {
+                          "@type": "Service",
+                          "name": "Luxury Car Rental Nepal",
+                          "description": "Premium vehicle rental service"
+                        }
+                      }
+                    ]
                   },
-                  "serviceType": "Self Drive Vehicle Rental"
+                  "aggregateRating": {
+                    "@type": "AggregateRating",
+                    "ratingValue": "4.8",
+                    "reviewCount": "150",
+                    "bestRating": "5"
+                  }
                 },
                 {
                   "@type": "Organization",
@@ -163,13 +205,59 @@ export default function RootLayout({
                   "@type": "WebSite",
                   "@id": "https://asselfdrive.com/#website",
                   "url": "https://asselfdrive.com",
-                  "name": "ASSelf Drive",
+                  "name": "ASSelf Drive - Self Drive Car Rental Kathmandu Nepal",
+                  "description": "Book self drive cars and vehicles in Kathmandu, Nepal at affordable rates",
                   "publisher": { "@id": "https://asselfdrive.com/#organization" },
                   "potentialAction": {
                     "@type": "SearchAction",
                     "target": "https://asselfdrive.com/vehicles?search={search_term_string}",
                     "query-input": "required name=search_term_string"
                   }
+                },
+                {
+                  "@type": "FAQPage",
+                  "mainEntity": [
+                    {
+                      "@type": "Question",
+                      "name": "What documents do I need to rent a car in Kathmandu?",
+                      "acceptedAnswer": {
+                        "@type": "Answer",
+                        "text": "You need a valid driving license (Nepali or International), a government-issued ID (citizenship or passport), and a security deposit. For self-drive rental, you must be at least 21 years old."
+                      }
+                    },
+                    {
+                      "@type": "Question",
+                      "name": "What is the price of self drive car rental in Kathmandu?",
+                      "acceptedAnswer": {
+                        "@type": "Answer",
+                        "text": "Self drive car rental prices in Kathmandu start from NPR 3,000 per day for compact cars, NPR 5,000-8,000 for sedans, and NPR 8,000-15,000 for SUVs. Prices vary based on vehicle type and rental duration."
+                      }
+                    },
+                    {
+                      "@type": "Question",
+                      "name": "Can I rent a car without a driver in Nepal?",
+                      "acceptedAnswer": {
+                        "@type": "Answer",
+                        "text": "Yes! ASSelf Drive specializes in self-drive car rentals. You can rent cars, SUVs, and vehicles without a driver. We provide well-maintained vehicles with full insurance coverage."
+                      }
+                    },
+                    {
+                      "@type": "Question",
+                      "name": "Where is ASSelf Drive located?",
+                      "acceptedAnswer": {
+                        "@type": "Answer",
+                        "text": "ASSelf Drive is located at Banasthali Ring Road, Kathmandu, Nepal. We offer pickup and drop-off services within Kathmandu valley. Contact us at +977 970-452-0781."
+                      }
+                    },
+                    {
+                      "@type": "Question",
+                      "name": "Is fuel included in the rental price?",
+                      "acceptedAnswer": {
+                        "@type": "Answer",
+                        "text": "No, fuel is not included. Vehicles are provided with a certain fuel level and should be returned with the same level. You are responsible for fuel costs during your rental period."
+                      }
+                    }
+                  ]
                 }
               ]
             })
