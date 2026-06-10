@@ -166,9 +166,20 @@ export default function VendorEnquiry() {
     } catch (err: any) {
       console.error('Submission error:', err);
       const errorMsg = err.message || 'Unknown error';
-      const friendly = errorMsg.includes('Failed to') 
-        ? errorMsg 
-        : 'Something went wrong while submitting your enquiry. Please check your connection and try again.';
+      
+      // User-friendly error messages
+      let friendly = 'We encountered an issue submitting your enquiry. Please try again.';
+      
+      if (errorMsg.includes('row-level security') || errorMsg.includes('policy')) {
+        friendly = 'We are experiencing a temporary issue. Please try again in a few moments.';
+      } else if (errorMsg.includes('network') || errorMsg.includes('connection') || errorMsg.includes('fetch')) {
+        friendly = 'Please check your internet connection and try again.';
+      } else if (errorMsg.includes('timeout')) {
+        friendly = 'The request timed out. Please try again.';
+      } else if (errorMsg.includes('upload') || errorMsg.includes('storage')) {
+        friendly = 'Image upload failed. Please try with smaller images or fewer images.';
+      }
+      
       setErrors({ ...errors, submit: friendly });
       toast.error(friendly);
     } finally {
