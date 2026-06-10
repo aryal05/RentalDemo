@@ -119,11 +119,22 @@ export default function VendorEnquiry() {
       // Upload images to Supabase storage
       const imageUrls: string[] = [];
       for (const image of images) {
-        const fileName = `${Date.now()}-${Math.random().toString(36).slice(2)}-${image.name}`;
+        const fileName = `${Date.now()}-${Math.random().toString(36).slice(2)}-${image.name.replace(/[^a-zA-Z0-9.-]/g, '_')}`;
         const { data, error } = await supabase.storage
           .from('vendor-images')
-          .upload(`enquiries/${fileName}`, image);
-        if (error) throw error;
+          .upload(`enquiries/${fileName}`, image, {
+            cacheControl: '3600',
+            upsert: false
+          });
+        if (error) {
+          console.error('Image upload error:', error);
+          // If storage bucket doesn't exist or permission denied, try without images
+          if (error.message?.includes('bucket') || error.message?.includes('not found') || error.message?.includes('policy')) {
+            toast.error('Image upload failed. Submitting without images...');
+            break;
+          }
+          throw new Error(`Failed to upload image: ${error.message}`);
+        }
         const { data: urlData } = supabase.storage
           .from('vendor-images')
           .getPublicUrl(`enquiries/${fileName}`);
@@ -142,16 +153,22 @@ export default function VendorEnquiry() {
         price_min: parseFloat(form.price_min),
         price_max: parseFloat(form.price_max),
         description: form.description.trim(),
-        car_images: imageUrls,
+        car_images: imageUrls.length > 0 ? imageUrls : null,
         terms_accepted: form.terms_accepted,
         status: 'pending',
       });
-      if (insertError) throw insertError;
+      if (insertError) {
+        console.error('Insert error:', insertError);
+        throw new Error(`Failed to submit enquiry: ${insertError.message}`);
+      }
       setSubmitted(true);
       toast.success('Your vendor enquiry has been submitted!');
     } catch (err: any) {
       console.error('Submission error:', err);
-      const friendly = 'Something went wrong while submitting your enquiry. Please check your connection and try again.';
+      const errorMsg = err.message || 'Unknown error';
+      const friendly = errorMsg.includes('Failed to') 
+        ? errorMsg 
+        : 'Something went wrong while submitting your enquiry. Please check your connection and try again.';
       setErrors({ ...errors, submit: friendly });
       toast.error(friendly);
     } finally {
