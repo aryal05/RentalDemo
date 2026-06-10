@@ -30,7 +30,9 @@ const Field = ({ label, value }: { label: string, value: string }) => (
   </article>
 );
 
-const EMPTY_FORM = { name: '', brand: '', type: '', category: '', status: 'available', price_per_day: '', fuel_type: 'Petrol', transmission: 'Automatic', seats: 5, vehicle_number: '', location: '', is_active: true, is_top_rented: false, features: ['AC', 'Bluetooth', 'USB Charging'], what_is_included: ['Insurance Coverage', 'Roadside Assistance', 'GPS Navigation', 'Free Cancellation (24h)'] };
+const EMPTY_FORM = { name: '', brand: '', type: '2x2', category: '', status: 'available', price_per_day: '', fuel_type: 'Petrol', transmission: 'Automatic', seats: 5, vehicle_number: '', location: '', is_active: false, is_top_rented: false, features: ['AC', 'Bluetooth', 'USB Charging'], what_is_included: ['Insurance Coverage', 'Roadside Assistance', 'GPS Navigation', 'Free Cancellation (24h)'] };
+
+const TYPE_OPTIONS = ['2x2', '4x4'];
 
 export default function AdminVehicles() {
   const toast = useToast();
@@ -296,7 +298,7 @@ export default function AdminVehicles() {
     setForm({
       name: v.name || '',
       brand: v.brand || '',
-      type: v.type || '',
+      type: v.type || '2x2',
       category: v.category || '',
       status: v.status || 'available',
       price_per_day: v.price_per_day || '',
@@ -305,7 +307,7 @@ export default function AdminVehicles() {
       seats: v.seats || 5,
       vehicle_number: v.vehicle_number || '',
       location: v.location || '',
-      is_active: v.is_active !== false,
+      is_active: v.is_active === true,
       is_top_rented: v.is_top_rented || false,
       features: v.features || ['AC', 'Bluetooth', 'USB Charging'],
       what_is_included: v.what_is_included || ['Insurance Coverage', 'Roadside Assistance', 'GPS Navigation', 'Free Cancellation (24h)']
@@ -500,7 +502,11 @@ export default function AdminVehicles() {
               <label className="block space-y-1"><span className="text-xs font-semibold">Brand</span><input value={form.brand} onChange={(e) => setForm({ ...form, brand: e.target.value })} className={inp} /></label>
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <label className="block space-y-1"><span className="text-xs font-semibold">Type</span><input value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} className={inp} placeholder="sedan" /></label>
+              <label className="block space-y-1"><span className="text-xs font-semibold">Type</span>
+                <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} className={inp}>
+                  {TYPE_OPTIONS.map((t) => <option key={t} value={t}>{t}</option>)}
+                </select>
+              </label>
               <label className="block space-y-1"><span className="text-xs font-semibold">Category</span>
                 <input list="category-options" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className={inp} placeholder="e.g. SUV, Sedan, Van..." />
                 <datalist id="category-options">
@@ -526,7 +532,7 @@ export default function AdminVehicles() {
               <label className="block space-y-1"><span className="text-xs font-semibold">Current Location</span><input value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} className={inp} placeholder="e.g., Banasthali, Kathmandu" /></label>
             </div>
             <div className="flex flex-wrap items-center gap-4">
-              <label className="flex items-center gap-2"><input type="checkbox" className="h-4 w-4" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} /><span className="text-xs font-semibold">Is Active (currently on a trip)</span></label>
+              <label className="flex items-center gap-2"><input type="checkbox" className="h-4 w-4" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} /><span className="text-xs font-semibold">Is Active (vehicle available for rent)</span></label>
               <label className="flex items-center gap-2"><input type="checkbox" className="h-4 w-4 accent-[#1f7668]" checked={form.is_top_rented} onChange={(e) => setForm({ ...form, is_top_rented: e.target.checked })} /><span className="text-xs font-semibold">⭐ Top Rented (show on homepage)</span></label>
             </div>
 

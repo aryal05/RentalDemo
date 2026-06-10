@@ -126,9 +126,16 @@ export default function AdminVendorEnquiries() {
 
   const handleDelete = async (id: string) => {
     if (!confirm('Delete this enquiry permanently?')) return;
-    await supabase.from('vendor_enquiries').delete().eq('id', id);
-    if (detail?.id === id) setDetail(null);
-    await fetch_();
+    try {
+      const { error } = await supabase.from('vendor_enquiries').delete().eq('id', id);
+      if (error) throw error;
+      if (detail?.id === id) setDetail(null);
+      await fetch_();
+      toast.success('Vendor enquiry deleted!');
+    } catch (err: any) {
+      console.error('Delete error:', err);
+      toast.error('Failed to delete: ' + (err.message || 'Unknown error'));
+    }
   };
 
   if (loading) {

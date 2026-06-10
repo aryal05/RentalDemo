@@ -96,13 +96,16 @@ export default function AdminBookings() {
   const [savedInvoices, setSavedInvoices] = useState<Record<string, any>>({});
 
   // Restore detail view after reload or from global search (?detail=id)
+  // Only restore if there's a URL param, NOT from sessionStorage (to prevent auto-redirect on fresh page load)
   useEffect(() => {
     if (typeof window === 'undefined' || bookings.length === 0 || detail) return;
-    const detailId = searchParams?.get('detail') || sessionStorage.getItem('adminBookingDetailId');
+    const detailId = searchParams?.get('detail');
     if (detailId) {
       const found = bookings.find((b: any) => b.id === detailId);
       if (found) openDetail(found);
     }
+    // Clear any stale sessionStorage on fresh load
+    sessionStorage.removeItem('adminBookingDetailId');
   }, [bookings, searchParams]);
   const [createForm, setCreateForm] = useState({
     vehicle_id: '',
@@ -1005,22 +1008,45 @@ export default function AdminBookings() {
             </div>
           </div>
           <div className="min-h-screen p-4 sm:p-6">
-            <VehicleInspection
-              booking={inspectionBooking}
-              inspectionType={inspectionType}
-              onComplete={async () => {
-                setShowInspection(false);
-                setInspectionBooking(null);
-                const fresh = await fetch_();
-                if (detail?.id === inspectionBooking.id) {
-                  setDetail(fresh.find((b: any) => b.id === inspectionBooking.id) || null);
-                }
-              }}
-              onCancel={() => {
-                setShowInspection(false);
-                setInspectionBooking(null);
-              }}
-            />
+            {/* Render both inspections but only show the active one - this preserves state */}
+            <div className={inspectionType === 'before_trip' ? 'block' : 'hidden'}>
+              <VehicleInspection
+                key={`before-${inspectionBooking.id}`}
+                booking={inspectionBooking}
+                inspectionType="before_trip"
+                onComplete={async () => {
+                  setShowInspection(false);
+                  setInspectionBooking(null);
+                  const fresh = await fetch_();
+                  if (detail?.id === inspectionBooking.id) {
+                    setDetail(fresh.find((b: any) => b.id === inspectionBooking.id) || null);
+                  }
+                }}
+                onCancel={() => {
+                  setShowInspection(false);
+                  setInspectionBooking(null);
+                }}
+              />
+            </div>
+            <div className={inspectionType === 'after_trip' ? 'block' : 'hidden'}>
+              <VehicleInspection
+                key={`after-${inspectionBooking.id}`}
+                booking={inspectionBooking}
+                inspectionType="after_trip"
+                onComplete={async () => {
+                  setShowInspection(false);
+                  setInspectionBooking(null);
+                  const fresh = await fetch_();
+                  if (detail?.id === inspectionBooking.id) {
+                    setDetail(fresh.find((b: any) => b.id === inspectionBooking.id) || null);
+                  }
+                }}
+                onCancel={() => {
+                  setShowInspection(false);
+                  setInspectionBooking(null);
+                }}
+              />
+            </div>
           </div>
         </div>
       )}
@@ -1403,22 +1429,45 @@ export default function AdminBookings() {
             </div>
           </div>
           <div className="min-h-screen p-4 sm:p-6">
-            <VehicleInspection
-              booking={inspectionBooking}
-              inspectionType={inspectionType}
-              onComplete={async () => {
-                setShowInspection(false);
-                setInspectionBooking(null);
-                const fresh = await fetch_();
-                if (detail?.id === inspectionBooking.id) {
-                  setDetail(fresh.find((b: any) => b.id === inspectionBooking.id) || null);
-                }
-              }}
-              onCancel={() => {
-                setShowInspection(false);
-                setInspectionBooking(null);
-              }}
-            />
+            {/* Render both inspections but only show the active one - this preserves state */}
+            <div className={inspectionType === 'before_trip' ? 'block' : 'hidden'}>
+              <VehicleInspection
+                key={`list-before-${inspectionBooking.id}`}
+                booking={inspectionBooking}
+                inspectionType="before_trip"
+                onComplete={async () => {
+                  setShowInspection(false);
+                  setInspectionBooking(null);
+                  const fresh = await fetch_();
+                  if (detail?.id === inspectionBooking.id) {
+                    setDetail(fresh.find((b: any) => b.id === inspectionBooking.id) || null);
+                  }
+                }}
+                onCancel={() => {
+                  setShowInspection(false);
+                  setInspectionBooking(null);
+                }}
+              />
+            </div>
+            <div className={inspectionType === 'after_trip' ? 'block' : 'hidden'}>
+              <VehicleInspection
+                key={`list-after-${inspectionBooking.id}`}
+                booking={inspectionBooking}
+                inspectionType="after_trip"
+                onComplete={async () => {
+                  setShowInspection(false);
+                  setInspectionBooking(null);
+                  const fresh = await fetch_();
+                  if (detail?.id === inspectionBooking.id) {
+                    setDetail(fresh.find((b: any) => b.id === inspectionBooking.id) || null);
+                  }
+                }}
+                onCancel={() => {
+                  setShowInspection(false);
+                  setInspectionBooking(null);
+                }}
+              />
+            </div>
           </div>
         </div>
       )}

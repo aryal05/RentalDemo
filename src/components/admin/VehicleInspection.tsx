@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useToast } from '@/components/Toast';
 
@@ -96,6 +96,7 @@ interface VehicleInspectionProps {
   inspectionType: 'before_trip' | 'after_trip';
   onComplete?: () => void;
   onCancel?: () => void;
+  onAutoSave?: () => void; // Callback when auto-save happens
 }
 
 const getInitialConditions = (partsArray: Part[]) => {
@@ -106,10 +107,10 @@ const getInitialConditions = (partsArray: Part[]) => {
   return initial;
 };
 
-export default function VehicleInspection({ booking, inspectionType, onComplete, onCancel }: VehicleInspectionProps) {
+export default function VehicleInspection({ booking, inspectionType, onComplete, onCancel, onAutoSave }: VehicleInspectionProps) {
   const toast = useToast();
   const [parts, setParts] = useState<Part[]>(DEFAULT_PARTS);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [activeCategory, setActiveCategory] = useState('exterior');
   const [inspectionData, setInspectionData] = useState({
@@ -120,29 +121,189 @@ export default function VehicleInspection({ booking, inspectionType, onComplete,
   });
   const [partConditions, setPartConditions] = useState<Record<string, PartCondition>>(() => getInitialConditions(DEFAULT_PARTS));
   const [beforeInspection, setBeforeInspection] = useState<any>(null);
+  const [existingInspectionId, setExistingInspectionId] = useState<string | null>(null);
+  const [hasChanges, setHasChanges] = useState(false);
+  const autoSaveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const isVisibleRef = useRef(true);
+
+  // Track changes for auto-save
+  const markChanged = useCallback(() => {
+    setHasChanges(true);
+  }, []);
+
+  // Auto-save function
+  const autoSave = useCallback(async () => {
+    if (!hasChanges || saving) return;
+    
+    setSaving(true);
+    try {
+      if (existingInspectionId) {
+        // Update existing inspection
+        await supabase
+          .from('vehicle_inspections')
+          .update({
+            fuel_level: inspectionData.fuel_level,
+            odometer_reading: inspectionData.odometer_reading || null,
+            overall_condition: inspectionData.overall_condition,
+            notes: inspectionData.notes,
+          })
+          .eq('id', existingInspectionId);
+
+        // Update inspection items
+        for (const part of parts) {
+          const cond = partConditions[part.id];
+          if (!cond) continue;
+          
+          await supabase
+            .from('inspection_items')
+            .upsert({
+              inspection_id: existingInspectionId,
+              part_id: part.id,
+              part_name: part.part_name,
+              condition: cond.condition || 'good',
+              damage_description: cond.damage_description || null,
+              repair_cost: cond.condition !== 'good' ? (cond.repair_cost || part.default_cost) : 0,
+            }, { onConflict: 'inspection_id,part_id', ignoreDuplicates: false });
+        }
+        
+        console.log(`Auto-saved ${inspectionType} inspection`);
+      } else {
+        // Create new inspection
+        const { data: inspection, error: inspError } = await supabase
+          .from('vehicle_inspections')
+          .insert({
+            booking_id: booking.id,
+            vehicle_id: booking.vehicle_id,
+            inspection_type: inspectionType,
+            fuel_level: inspectionData.fuel_level,
+            odometer_reading: inspectionData.odometer_reading || null,
+            overall_condition: inspectionData.overall_condition,
+            notes: inspectionData.notes,
+          })
+          .select()
+          .single();
+
+        if (inspError) throw inspError;
+        
+        setExistingInspectionId(inspection.id);
+
+        const items = parts.map(p => ({
+          inspection_id: inspection.id,
+          part_id: p.id,
+          part_name: p.part_name,
+          condition: partConditions[p.id]?.condition || 'good',
+          damage_description: partConditions[p.id]?.damage_description || null,
+          repair_cost: partConditions[p.id]?.condition !== 'good' ? (partConditions[p.id]?.repair_cost || p.default_cost) : 0,
+        }));
+
+        await supabase.from('inspection_items').insert(items);
+        
+        console.log(`Created new ${inspectionType} inspection with auto-save`);
+      }
+      
+      setHasChanges(false);
+      onAutoSave?.();
+    } catch (err: any) {
+      console.error('Auto-save error:', err);
+    } finally {
+      setSaving(false);
+    }
+  }, [hasChanges, saving, existingInspectionId, inspectionData, parts, partConditions, booking, inspectionType, onAutoSave]);
+
+  // Auto-save when visibility changes (tab switch) using IntersectionObserver
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.hidden && hasChanges) {
+        autoSave();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }, [autoSave, hasChanges]);
+
+  // Debounced auto-save on changes (save after 3 seconds of inactivity)
+  useEffect(() => {
+    if (hasChanges && !loading) {
+      if (autoSaveTimeoutRef.current) {
+        clearTimeout(autoSaveTimeoutRef.current);
+      }
+      autoSaveTimeoutRef.current = setTimeout(() => {
+        autoSave();
+      }, 3000);
+    }
+    return () => {
+      if (autoSaveTimeoutRef.current) {
+        clearTimeout(autoSaveTimeoutRef.current);
+      }
+    };
+  }, [hasChanges, autoSave, loading]);
+
+  // Auto-save on unmount
+  useEffect(() => {
+    return () => {
+      if (hasChanges) {
+        // Sync auto-save on unmount
+        autoSave();
+      }
+    };
+  }, []);
 
   useEffect(() => {
-    fetchParts();
+    fetchPartsAndExistingInspection();
     if (inspectionType === 'after_trip') {
       fetchBeforeInspection();
     }
   }, [booking?.id, inspectionType]);
 
-  const fetchParts = async () => {
+  const fetchPartsAndExistingInspection = async () => {
+    setLoading(true);
     try {
-      const { data, error } = await supabase
+      // Fetch parts
+      const { data: partsData } = await supabase
         .from('vehicle_parts')
         .select('*')
         .eq('is_active', true)
         .order('sort_order');
       
-      if (!error && data && data.length > 0) {
-        setParts(data);
-        setPartConditions(getInitialConditions(data));
+      const loadedParts = (partsData && partsData.length > 0) ? partsData : DEFAULT_PARTS;
+      setParts(loadedParts);
+
+      // Check for existing inspection of this type
+      const { data: existingInsp } = await supabase
+        .from('vehicle_inspections')
+        .select('*, inspection_items(*)')
+        .eq('booking_id', booking.id)
+        .eq('inspection_type', inspectionType)
+        .maybeSingle();
+
+      if (existingInsp) {
+        setExistingInspectionId(existingInsp.id);
+        setInspectionData({
+          fuel_level: existingInsp.fuel_level || 'full',
+          odometer_reading: existingInsp.odometer_reading || '',
+          overall_condition: existingInsp.overall_condition || 'good',
+          notes: existingInsp.notes || '',
+        });
+
+        // Load existing part conditions
+        const conditions: Record<string, PartCondition> = getInitialConditions(loadedParts);
+        (existingInsp.inspection_items || []).forEach((item: any) => {
+          conditions[item.part_id] = {
+            condition: item.condition || 'good',
+            damage_description: item.damage_description || '',
+            repair_cost: item.repair_cost || 0,
+          };
+        });
+        setPartConditions(conditions);
+      } else {
+        setPartConditions(getInitialConditions(loadedParts));
       }
     } catch (err) {
-      console.error('Fetch parts error:', err);
+      console.error('Fetch error:', err);
+      setPartConditions(getInitialConditions(DEFAULT_PARTS));
     }
+    setLoading(false);
   };
 
   const fetchBeforeInspection = async () => {
@@ -189,6 +350,7 @@ export default function VehicleInspection({ booking, inspectionType, onComplete,
       ...prev,
       [partId]: { ...prev[partId], [field]: value }
     }));
+    markChanged();
   };
 
   const setAllPartsCondition = (condition: string) => {
@@ -197,6 +359,7 @@ export default function VehicleInspection({ booking, inspectionType, onComplete,
       updated[p.id] = { ...partConditions[p.id], condition };
     });
     setPartConditions(updated);
+    markChanged();
   };
 
   // Add custom part to the checklist
@@ -244,36 +407,69 @@ export default function VehicleInspection({ booking, inspectionType, onComplete,
   const handleSubmit = async () => {
     setSaving(true);
     try {
-      const { data: inspection, error: inspError } = await supabase
-        .from('vehicle_inspections')
-        .insert({
-          booking_id: booking.id,
-          vehicle_id: booking.vehicle_id,
-          inspection_type: inspectionType,
-          fuel_level: inspectionData.fuel_level,
-          odometer_reading: inspectionData.odometer_reading || null,
-          overall_condition: inspectionData.overall_condition,
-          notes: inspectionData.notes,
-        })
-        .select()
-        .single();
+      let inspectionId = existingInspectionId;
 
-      if (inspError) throw inspError;
+      if (existingInspectionId) {
+        // Update existing inspection
+        const { error: updateError } = await supabase
+          .from('vehicle_inspections')
+          .update({
+            fuel_level: inspectionData.fuel_level,
+            odometer_reading: inspectionData.odometer_reading || null,
+            overall_condition: inspectionData.overall_condition,
+            notes: inspectionData.notes,
+          })
+          .eq('id', existingInspectionId);
 
-      const items = parts.map(p => ({
-        inspection_id: inspection.id,
-        part_id: p.id,
-        part_name: p.part_name,
-        condition: partConditions[p.id]?.condition || 'good',
-        damage_description: partConditions[p.id]?.damage_description || null,
-        repair_cost: partConditions[p.id]?.condition !== 'good' ? (partConditions[p.id]?.repair_cost || p.default_cost) : 0,
-      }));
+        if (updateError) throw updateError;
 
-      const { error: itemsError } = await supabase
-        .from('inspection_items')
-        .insert(items);
+        // Delete old items and insert new ones
+        await supabase.from('inspection_items').delete().eq('inspection_id', existingInspectionId);
+        
+        const items = parts.map(p => ({
+          inspection_id: existingInspectionId,
+          part_id: p.id,
+          part_name: p.part_name,
+          condition: partConditions[p.id]?.condition || 'good',
+          damage_description: partConditions[p.id]?.damage_description || null,
+          repair_cost: partConditions[p.id]?.condition !== 'good' ? (partConditions[p.id]?.repair_cost || p.default_cost) : 0,
+        }));
 
-      if (itemsError) throw itemsError;
+        const { error: itemsError } = await supabase.from('inspection_items').insert(items);
+        if (itemsError) throw itemsError;
+        
+        inspectionId = existingInspectionId;
+      } else {
+        // Create new inspection
+        const { data: inspection, error: inspError } = await supabase
+          .from('vehicle_inspections')
+          .insert({
+            booking_id: booking.id,
+            vehicle_id: booking.vehicle_id,
+            inspection_type: inspectionType,
+            fuel_level: inspectionData.fuel_level,
+            odometer_reading: inspectionData.odometer_reading || null,
+            overall_condition: inspectionData.overall_condition,
+            notes: inspectionData.notes,
+          })
+          .select()
+          .single();
+
+        if (inspError) throw inspError;
+        inspectionId = inspection.id;
+
+        const items = parts.map(p => ({
+          inspection_id: inspection.id,
+          part_id: p.id,
+          part_name: p.part_name,
+          condition: partConditions[p.id]?.condition || 'good',
+          damage_description: partConditions[p.id]?.damage_description || null,
+          repair_cost: partConditions[p.id]?.condition !== 'good' ? (partConditions[p.id]?.repair_cost || p.default_cost) : 0,
+        }));
+
+        const { error: itemsError } = await supabase.from('inspection_items').insert(items);
+        if (itemsError) throw itemsError;
+      }
 
       const newStatus = inspectionType === 'before_trip' ? 'before_done' : 'after_done';
       await supabase
@@ -281,8 +477,8 @@ export default function VehicleInspection({ booking, inspectionType, onComplete,
         .update({ inspection_status: newStatus })
         .eq('id', booking.id);
 
-      if (inspectionType === 'after_trip' && beforeInspection) {
-        await checkAndCreateDamageClaim(inspection.id);
+      if (inspectionType === 'after_trip' && beforeInspection && inspectionId) {
+        await checkAndCreateDamageClaim(inspectionId);
       }
 
       // Auto-set vehicle to 'maintenance' if damage found in after-trip inspection
@@ -294,6 +490,7 @@ export default function VehicleInspection({ booking, inspectionType, onComplete,
         }
       }
 
+      setHasChanges(false);
       toast.success(`${inspectionType === 'before_trip' ? 'Before Trip' : 'After Trip'} inspection saved successfully!`);
       onComplete?.();
     } catch (err: any) {
@@ -427,7 +624,7 @@ export default function VehicleInspection({ booking, inspectionType, onComplete,
             <select
               className={inp}
               value={inspectionData.fuel_level}
-              onChange={(e) => setInspectionData(prev => ({ ...prev, fuel_level: e.target.value }))}
+              onChange={(e) => { setInspectionData(prev => ({ ...prev, fuel_level: e.target.value })); markChanged(); }}
             >
               {FUEL_LEVELS.map(f => (
                 <option key={f} value={f}>{f.replace('/', ' / ').toUpperCase()}</option>
@@ -440,7 +637,7 @@ export default function VehicleInspection({ booking, inspectionType, onComplete,
               type="number"
               className={inp}
               value={inspectionData.odometer_reading}
-              onChange={(e) => setInspectionData(prev => ({ ...prev, odometer_reading: e.target.value }))}
+              onChange={(e) => { setInspectionData(prev => ({ ...prev, odometer_reading: e.target.value })); markChanged(); }}
               placeholder="e.g., 45230"
             />
           </div>
@@ -449,7 +646,7 @@ export default function VehicleInspection({ booking, inspectionType, onComplete,
             <select
               className={inp}
               value={inspectionData.overall_condition}
-              onChange={(e) => setInspectionData(prev => ({ ...prev, overall_condition: e.target.value }))}
+              onChange={(e) => { setInspectionData(prev => ({ ...prev, overall_condition: e.target.value })); markChanged(); }}
             >
               <option value="excellent">Excellent</option>
               <option value="good">Good</option>
@@ -609,7 +806,7 @@ export default function VehicleInspection({ booking, inspectionType, onComplete,
           className={inp}
           rows={3}
           value={inspectionData.notes}
-          onChange={(e) => setInspectionData(prev => ({ ...prev, notes: e.target.value }))}
+          onChange={(e) => { setInspectionData(prev => ({ ...prev, notes: e.target.value })); markChanged(); }}
           placeholder="Any additional observations..."
         />
       </div>
@@ -621,14 +818,34 @@ export default function VehicleInspection({ booking, inspectionType, onComplete,
         >
           Cancel
         </button>
-        <button
-          onClick={handleSubmit}
-          disabled={saving}
-          className="inline-flex items-center gap-2 rounded-xl bg-[#1f7668] px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-[#185f54] disabled:opacity-50"
-        >
-          <span className="material-symbols-outlined text-[18px]">check_circle</span>
-          {saving ? 'Saving...' : 'Complete Inspection'}
-        </button>
+        <div className="flex items-center gap-3">
+          {hasChanges && (
+            <span className="text-xs text-amber-600 flex items-center gap-1">
+              <span className="inline-block h-2 w-2 rounded-full bg-amber-500 animate-pulse"></span>
+              Unsaved changes
+            </span>
+          )}
+          {saving && (
+            <span className="text-xs text-blue-600 flex items-center gap-1">
+              <span className="inline-block h-3 w-3 border-2 border-blue-500 border-t-transparent rounded-full animate-spin"></span>
+              Auto-saving...
+            </span>
+          )}
+          {!hasChanges && existingInspectionId && !saving && (
+            <span className="text-xs text-emerald-600 flex items-center gap-1">
+              <span className="material-symbols-outlined text-[14px]">check_circle</span>
+              Saved
+            </span>
+          )}
+          <button
+            onClick={handleSubmit}
+            disabled={saving}
+            className="inline-flex items-center gap-2 rounded-xl bg-[#1f7668] px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-[#185f54] disabled:opacity-50"
+          >
+            <span className="material-symbols-outlined text-[18px]">check_circle</span>
+            {saving ? 'Saving...' : 'Complete Inspection'}
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -1,10 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/Toast';
+import supabase from '@/lib/supabase';
 
 export default function AdminLogin() {
   const { signIn } = useAuth();
@@ -17,6 +18,16 @@ export default function AdminLogin() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
+  // Clear any stale/corrupted session when the login page mounts
+  useEffect(() => {
+    supabase.auth.getSession().then(({ error }) => {
+      if (error) {
+        console.warn('Clearing stale session on login page:', error.message);
+        supabase.auth.signOut();
+      }
+    });
+  }, []);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email || !password) { 
@@ -26,12 +37,25 @@ export default function AdminLogin() {
     setError(''); 
     setLoading(true);
     try {
+      // Clear any existing stale session before attempting fresh login
+      await supabase.auth.signOut();
+      
       const emailToUse = email.includes('@') ? email : `${email}@selfcarrental.com`;
       await signIn(emailToUse, password);
       toast.success('Welcome back! Redirecting to dashboard...');
       router.push('/admin');
     } catch (err: any) {
-      setError(err.message || 'Invalid credentials.');
+      const msg = err.message || 'Invalid credentials.';
+      // Provide friendlier error messages for common Supabase errors
+      if (msg.includes('Invalid login credentials')) {
+        setError('Invalid email or password. Please try again.');
+      } else if (msg.includes('Email not confirmed')) {
+        setError('Email not confirmed. Please contact the administrator.');
+      } else if (msg.includes('Too many requests') || msg.includes('rate limit')) {
+        setError('Too many login attempts. Please wait a moment and try again.');
+      } else {
+        setError(msg);
+      }
       toast.error('Login failed. Please check your credentials.');
     } finally { 
       setLoading(false); 

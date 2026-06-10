@@ -17,6 +17,11 @@ export const metadata: Metadata = {
   authors: [{ name: 'ASSelf Drive', url: 'https://asselfdrive.com' }],
   creator: 'ASSelf Drive',
   publisher: 'ASSelf Drive',
+  icons: {
+    icon: '/favicon.ico',
+    shortcut: '/favicon.ico',
+    apple: '/apple-touch-icon.png',
+  },
   robots: {
     index: true,
     follow: true,

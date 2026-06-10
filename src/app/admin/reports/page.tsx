@@ -47,8 +47,8 @@ export default function AdminReports() {
     (async () => {
       const [{ data: p }, { data: b }, { data: v }] = await Promise.all([
         supabase.from('payments').select('amount, status, created_at, booking_id'),
-        supabase.from('bookings').select('id, vehicle_id, total_amount, status, created_at, vehicles(id, name, brand, model, category)'),
-        supabase.from('vehicles').select('id, name, brand, model, category, status, pricePerDay'),
+        supabase.from('bookings').select('id, vehicle_id, total_amount, status, created_at, vehicles(id, name, brand, category)'),
+        supabase.from('vehicles').select('id, name, brand, category, status, price_per_day'),
       ]);
       setPayments(p || []);
       setBookings(b || []);
@@ -63,7 +63,6 @@ export default function AdminReports() {
             vehicle_id: vid,
             name: vInfo.name || 'Unknown',
             brand: vInfo.brand || '',
-            model: vInfo.model || '',
             category: vInfo.category || 'Other',
             total_revenue: 0,
             booking_count: 0,
@@ -145,7 +144,7 @@ export default function AdminReports() {
             className="rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-sm font-semibold dark:border-white/10 dark:bg-white/5 dark:text-slate-200" />
           <button 
             onClick={() => exportToCSV(vehicleRevenue.map((v: any) => ({
-              Vehicle: `${v.brand} ${v.model}`,
+              Vehicle: `${v.brand} ${v.name}`,
               Category: v.category,
               'Total Revenue': v.total_revenue,
               'Booking Count': v.booking_count,
@@ -201,7 +200,7 @@ export default function AdminReports() {
                   <button 
                     onClick={() => exportToCSV(vehicleRevenue.map((v: any, i: number) => ({
                       Rank: i + 1,
-                      Vehicle: `${v.brand} ${v.model}`,
+                      Vehicle: `${v.brand} ${v.name}`,
                       Category: v.category,
                       'Total Revenue': v.total_revenue,
                       'Booking Count': v.booking_count,
@@ -233,7 +232,7 @@ export default function AdminReports() {
                     {vehicleRevenue.map((v: any, i: number) => (
                       <tr key={v.vehicle_id} className="border-b border-slate-100 dark:border-white/5">
                         <td className="py-3 pr-3 font-bold text-[#1f7668]">{i + 1}</td>
-                        <td className="py-3 pr-3 font-semibold">{v.brand} {v.model}</td>
+                        <td className="py-3 pr-3 font-semibold">{v.brand} {v.name}</td>
                         <td className="py-3 pr-3 text-xs"><span className="rounded-full bg-slate-100 px-2 py-1 dark:bg-white/10">{v.category}</span></td>
                         <td className="py-3 pr-3 text-right font-bold text-emerald-600">{fmtNpr(v.total_revenue)}</td>
                         <td className="py-3 pr-3 text-center">{v.booking_count}</td>

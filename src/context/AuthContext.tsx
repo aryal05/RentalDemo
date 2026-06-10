@@ -67,7 +67,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session: s } }) => {
+    supabase.auth.getSession().then(({ data: { session: s }, error }) => {
+      if (error) {
+        // Invalid refresh token or corrupted session — clear it so new logins work
+        console.warn('Session recovery failed, clearing stale tokens:', error.message);
+        supabase.auth.signOut().then(() => {
+          setSession(null);
+          setProfile(null);
+          setLoading(false);
+        });
+        return;
+      }
       setSession(s);
       if (s?.user?.id) fetchProfile(s.user.id);
       setLoading(false);

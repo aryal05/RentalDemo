@@ -73,7 +73,7 @@ export default function Contact() {
   const inputCls = "w-full px-4 py-3 rounded-xl border-[1.5px] border-[#dfe3dc] dark:border-white/10 bg-[#F8F9F7] dark:bg-[#1c2a2e] font-poppins text-sm text-ink dark:text-[#e2e8f0] outline-none transition-[border-color,box-shadow,background] duration-200 box-border hover:border-[#c5ccc2] dark:hover:border-white/[0.18] focus:border-[#145f59] dark:focus:border-[#2c766e] focus:shadow-[0_0_0_3px_rgba(20,95,89,0.1)] dark:focus:shadow-[0_0_0_3px_rgba(44,118,110,0.2)] focus:bg-white dark:focus:bg-[#1a2528] placeholder:text-[#b0b5b1] dark:placeholder:text-[#5a6a6e]";
 
   return (
-    <div className="vrs-page min-h-screen bg-white font-poppins">
+    <div className="vrs-page min-h-screen bg-white dark:bg-[#0a1215] font-poppins">
       <main id="app" className="vrs-theme-scope min-h-screen">
         <Header />
         <div className="relative overflow-hidden bg-[linear-gradient(135deg,#0e2528_0%,#145f59_50%,#1a7a72_100%)] dark:bg-[linear-gradient(135deg,#0a1a1d_0%,#0e3a36_50%,#114a45_100%)] px-6 pt-14 pb-12 md:pt-[72px] md:pb-16 text-center before:content-[''] before:absolute before:-top-[60%] before:-right-[20%] before:w-[500px] before:h-[500px] before:rounded-full before:bg-[radial-gradient(circle,rgba(229,140,78,0.15),transparent_70%)] before:pointer-events-none after:content-[''] after:absolute after:-bottom-[40%] after:-left-[10%] after:w-[400px] after:h-[400px] after:rounded-full after:bg-[radial-gradient(circle,rgba(44,118,110,0.2),transparent_70%)] after:pointer-events-none">

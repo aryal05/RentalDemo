@@ -50,10 +50,12 @@ const getNavItems = (userRole: string): NavItem[] => {
     },
   ];
   
+  // Only super_admin and admin can see Admin Roles page (NOT staff)
   if (userRole === 'super_admin' || userRole === 'admin') {
     items.push({ id: 'admins', label: 'Admin Roles', icon: 'shield', path: '/admin/admins' });
   }
   
+  // Only super_admin can see Settings
   if (userRole === 'super_admin') {
     items.push({ id: 'settings', label: 'Settings', icon: 'settings', path: '/admin/settings' });
   }
@@ -267,19 +269,19 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
         {/* Main Area */}
         <div className="min-w-0 flex-1">
           {/* Header */}
-          <header className="sticky top-0 z-30 border-b border-black/10 bg-white/70 px-4 py-3 backdrop-blur-xl sm:px-6 dark:border-white/10 dark:bg-black/25">
-            <div className="flex flex-nowrap items-center gap-2 sm:gap-3">
+          <header className="sticky top-0 z-30 border-b border-black/10 bg-white/70 px-3 py-2 backdrop-blur-xl sm:px-6 sm:py-3 dark:border-white/10 dark:bg-black/25">
+            <div className="flex items-center gap-2 sm:gap-3">
               <button onClick={() => { if (typeof window !== 'undefined' && window.innerWidth >= 1024) setSidebarCollapsed(!sidebarCollapsed); else setMobileOpen(!mobileOpen); }}
-                className="flex-shrink-0 rounded-lg p-2 text-slate-700 hover:bg-slate-900/10 dark:text-slate-100 dark:hover:bg-white/10">
-                <span className="material-symbols-outlined">{mobileOpen ? 'close' : 'menu'}</span>
+                className="flex-shrink-0 rounded-lg p-1.5 sm:p-2 text-slate-700 hover:bg-slate-900/10 dark:text-slate-100 dark:hover:bg-white/10">
+                <span className="material-symbols-outlined text-[20px] sm:text-[24px]">{mobileOpen ? 'close' : 'menu'}</span>
               </button>
 
               <div className="flex min-w-0 flex-1 items-center gap-2">
                 <div ref={searchRef} className="relative min-w-0 flex-1">
                   <label className="relative block">
-                    <span className="material-symbols-outlined pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[19px] text-slate-500">search</span>
-                    <input value={searchQuery} onChange={(e) => { setSearchQuery(e.target.value); doSearch(e.target.value); }} placeholder="Search vehicles, bookings, customers…"
-                      className="w-full rounded-xl border border-slate-200 bg-white px-10 py-2.5 text-xs font-medium outline-none transition focus:border-[#1f7668] focus:ring-2 focus:ring-[#1f7668]/20 sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-slate-100" />
+                    <span className="material-symbols-outlined pointer-events-none absolute left-2 sm:left-3 top-1/2 -translate-y-1/2 text-[16px] sm:text-[19px] text-slate-500">search</span>
+                    <input value={searchQuery} onChange={(e) => { setSearchQuery(e.target.value); doSearch(e.target.value); }} placeholder="Search..."
+                      className="w-full rounded-xl border border-slate-200 bg-white pl-8 pr-2 sm:px-10 py-2 sm:py-2.5 text-xs font-medium outline-none transition focus:border-[#1f7668] focus:ring-2 focus:ring-[#1f7668]/20 sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-slate-100" />
                   </label>
                   {searchOpen && flatResults.length > 0 && (
                     <div className="absolute left-0 top-full z-50 mt-1 w-full max-h-[420px] overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-xl dark:border-white/10 dark:bg-[#0e1a25]">
@@ -312,17 +314,17 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                 </div>
               </div>
 
-              <div className="flex flex-shrink-0 items-center gap-2">
-                <button onClick={toggleTheme} className="rounded-xl border border-slate-200 bg-white p-2.5 text-slate-700 transition hover:-translate-y-0.5 hover:border-slate-400 dark:border-white/10 dark:bg-white/5 dark:text-slate-100" aria-label="Toggle theme">
-                  <span className="material-symbols-outlined text-[20px]">{theme === 'dark' ? 'light_mode' : 'dark_mode'}</span>
+              <div className="flex flex-shrink-0 items-center gap-1 sm:gap-2">
+                <button onClick={toggleTheme} className="rounded-xl border border-slate-200 bg-white p-1.5 sm:p-2.5 text-slate-700 transition hover:-translate-y-0.5 hover:border-slate-400 dark:border-white/10 dark:bg-white/5 dark:text-slate-100" aria-label="Toggle theme">
+                  <span className="material-symbols-outlined text-[18px] sm:text-[20px]">{theme === 'dark' ? 'light_mode' : 'dark_mode'}</span>
                 </button>
-                <button className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5 transition hover:-translate-y-0.5 hover:border-slate-400 dark:border-white/10 dark:bg-white/5">
+                <button className="flex items-center gap-1 sm:gap-2 rounded-xl border border-slate-200 bg-white px-2 py-1 sm:px-3 sm:py-1.5 transition hover:-translate-y-0.5 hover:border-slate-400 dark:border-white/10 dark:bg-white/5">
                   {avatarUrl ? (
-                    <img src={avatarUrl} alt={displayName} className="h-8 w-8 rounded-full object-cover" />
+                    <img src={avatarUrl} alt={displayName} className="h-6 w-6 sm:h-8 sm:w-8 rounded-full object-cover" />
                   ) : (
-                    <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[linear-gradient(140deg,#1f7668,#1b5f8b)] text-[11px] font-bold text-white">{initials}</span>
+                    <span className="inline-flex h-6 w-6 sm:h-8 sm:w-8 items-center justify-center rounded-full bg-[linear-gradient(140deg,#1f7668,#1b5f8b)] text-[9px] sm:text-[11px] font-bold text-white">{initials}</span>
                   )}
-                  <span className="hidden text-xs font-semibold xl:inline dark:text-slate-100">{displayName}</span>
+                  <span className="hidden text-xs font-semibold sm:inline dark:text-slate-100">{displayName}</span>
                   <span className="hidden text-[10px] text-slate-500 xl:inline dark:text-slate-400">({roleDisplay})</span>
                 </button>
               </div>

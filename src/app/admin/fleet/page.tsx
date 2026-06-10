@@ -11,11 +11,12 @@ export default function AdminFleet() {
   const [vehicles, setVehicles] = useState<any[]>([]);
   const [bookings, setBookings] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'all' | 'available' | 'ontrip'>('all');
+  const [activeTab, setActiveTab] = useState<'all' | 'available' | 'ontrip' | 'reserved'>('all');
   const [filterDateFrom, setFilterDateFrom] = useState(new Date().toISOString().split('T')[0]);
   const [filterDateTo, setFilterDateTo] = useState(new Date().toISOString().split('T')[0]);
   const [availableVehicles, setAvailableVehicles] = useState<any[]>([]);
   const [onTripVehicles, setOnTripVehicles] = useState<any[]>([]);
+  const [reservedBookings, setReservedBookings] = useState<any[]>([]);
   const [selectedTrip, setSelectedTrip] = useState<any>(null);
   const [showTripModal, setShowTripModal] = useState(false);
 
@@ -39,10 +40,23 @@ export default function AdminFleet() {
     
     setVehicles(vehData || []);
     
+    // Filter active bookings (confirmed or active)
     const activeBookings = (bookData || []).filter((b: any) => 
       b.status === 'confirmed' || b.status === 'active'
     );
     
+    // Filter reserved/pending bookings
+    const reserved = (bookData || []).filter((b: any) => 
+      b.status === 'pending' || b.status === 'reserved'
+    );
+    
+    // Attach vehicle info to reserved bookings
+    const reservedWithVehicles = reserved.map((b: any) => {
+      const vehicle = (vehData || []).find((v: any) => v.id === b.vehicle_id);
+      return { ...b, vehicles: vehicle || null };
+    });
+    
+    setReservedBookings(reservedWithVehicles);
     setBookings(activeBookings);
     setLoading(false);
   };
@@ -151,6 +165,14 @@ export default function AdminFleet() {
               className={`flex-1 rounded-xl px-3 py-2 text-sm font-semibold transition ${activeTab === 'ontrip' ? 'bg-blue-600 text-white' : 'border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200'}`}
             >
               On-Trip ({onTripVehicles.length})
+            </button>
+          </div>
+          <div className="flex items-end gap-2">
+            <button 
+              onClick={() => setActiveTab('reserved')}
+              className={`flex-1 rounded-xl px-3 py-2 text-sm font-semibold transition ${activeTab === 'reserved' ? 'bg-amber-500 text-white' : 'border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200'}`}
+            >
+              Reserved ({reservedBookings.length})
             </button>
           </div>
         </div>
@@ -284,7 +306,7 @@ export default function AdminFleet() {
             <div className="mb-4 flex items-center justify-between">
               <h3 className="text-lg font-extrabold">
                 <span className="material-symbols-outlined text-blue-500 align-middle mr-1">info</span>
-                Trip Details
+                {selectedTrip.status === 'pending' || selectedTrip.status === 'reserved' ? 'Reservation Details' : 'Trip Details'}
               </h3>
               <button 
                 onClick={() => setShowTripModal(false)}
@@ -354,9 +376,11 @@ export default function AdminFleet() {
                   <span className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ${
                     selectedTrip.status === 'active' 
                       ? 'bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300' 
+                      : selectedTrip.status === 'pending' || selectedTrip.status === 'reserved'
+                      ? 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300'
                       : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300'
                   }`}>
-                    {selectedTrip.status === 'active' ? 'Currently On Trip' : 'Confirmed Upcoming Trip'}
+                    {selectedTrip.status === 'active' ? 'Currently On Trip' : selectedTrip.status === 'pending' ? 'Pending Confirmation' : selectedTrip.status === 'reserved' ? 'Reserved' : 'Confirmed Upcoming Trip'}
                   </span>
                 </div>
               </div>
@@ -419,6 +443,109 @@ export default function AdminFleet() {
             </div>
           </div>
         </div>
+      )}
+
+      {activeTab === 'reserved' && (
+        <section className={`${panel} p-4 sm:p-5`}>
+          <div className="mb-4 flex items-center justify-between">
+            <div>
+              <h3 className="text-base font-extrabold">
+                <span className="material-symbols-outlined text-amber-500 align-middle mr-1">schedule</span>
+                Reserved Bookings
+              </h3>
+              <p className="text-xs text-slate-500 mt-1">
+                Showing all <span className="font-semibold text-amber-600">Pending</span> bookings awaiting confirmation
+              </p>
+            </div>
+            <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">
+              {reservedBookings.length} Reserved
+            </span>
+          </div>
+          
+          {reservedBookings.length === 0 ? (
+            <div className="rounded-xl border-2 border-dashed border-slate-200 bg-slate-50 p-8 text-center dark:border-white/10 dark:bg-white/5">
+              <span className="material-symbols-outlined text-4xl text-slate-400">event_busy</span>
+              <p className="mt-2 text-sm text-slate-500">No pending reservations at the moment</p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="min-w-full text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-[0.16em] text-slate-500 dark:border-white/10 dark:text-slate-400">
+                    <th className="pb-2 pr-3">Vehicle</th>
+                    <th className="pb-2 pr-3">Customer</th>
+                    <th className="pb-2 pr-3">Booking Dates</th>
+                    <th className="pb-2 pr-3">Status</th>
+                    <th className="pb-2 pr-3">Amount</th>
+                    <th className="pb-2 pr-3">Contact</th>
+                    <th className="pb-2 pr-3">Created</th>
+                    <th className="pb-2 pr-3">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {reservedBookings.map((booking: any) => (
+                    <tr 
+                      key={booking.id} 
+                      className="cursor-pointer border-b border-slate-100 transition hover:bg-amber-50/50 dark:border-white/5 dark:hover:bg-amber-500/5"
+                      onClick={() => { setSelectedTrip(booking); setShowTripModal(true); }}
+                    >
+                      <td className="py-3 pr-3">
+                        <div className="flex items-center gap-2">
+                          {booking.vehicles?.primary_image_url && (
+                            <img src={booking.vehicles.primary_image_url} alt="" className="h-10 w-14 rounded-lg object-cover" />
+                          )}
+                          <div>
+                            <p className="font-bold">{booking.vehicles?.name || 'Unknown'}</p>
+                            <p className="text-xs text-slate-500">{booking.vehicles?.vehicle_number || '—'}</p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-3 pr-3">
+                        <p className="font-semibold">{booking.customer_name || 'N/A'}</p>
+                      </td>
+                      <td className="py-3 pr-3 text-xs">
+                        <span className="rounded-full bg-slate-100 px-2 py-1 dark:bg-white/10">{fmtDate(booking.start_date)}</span>
+                        <span className="mx-1">→</span>
+                        <span className="rounded-full bg-slate-100 px-2 py-1 dark:bg-white/10">{fmtDate(booking.end_date)}</span>
+                      </td>
+                      <td className="py-3 pr-3">
+                        <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">
+                          <span className="material-symbols-outlined text-[12px] mr-0.5">hourglass_empty</span>
+                          {booking.status === 'pending' ? 'Pending' : 'Reserved'}
+                        </span>
+                      </td>
+                      <td className="py-3 pr-3">
+                        <div className="text-xs">
+                          <div className="flex items-center gap-1">
+                            <span className="font-semibold">NPR {Number(booking.total_amount || 0).toLocaleString()}</span>
+                          </div>
+                          {booking.paid_amount > 0 && (
+                            <span className="text-emerald-600 text-[10px]">Advance: NPR {Number(booking.paid_amount || 0).toLocaleString()}</span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="py-3 pr-3 text-xs">
+                        <p>{booking.customer_phone || '—'}</p>
+                        <p className="text-slate-500 truncate max-w-[120px]">{booking.customer_email || '—'}</p>
+                      </td>
+                      <td className="py-3 pr-3 text-xs text-slate-500">
+                        {booking.created_at ? new Date(booking.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'}
+                      </td>
+                      <td className="py-3 pr-3">
+                        <button 
+                          className="rounded-lg bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-700 transition hover:bg-amber-200 dark:bg-amber-500/20 dark:text-amber-300"
+                          onClick={(e) => { e.stopPropagation(); setSelectedTrip(booking); setShowTripModal(true); }}
+                        >
+                          <span className="material-symbols-outlined text-[14px] align-middle">visibility</span> View
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
       )}
 
       {activeTab === 'available' && (
