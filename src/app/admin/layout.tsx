@@ -50,8 +50,11 @@ const getNavItems = (userRole: string): NavItem[] => {
     },
   ];
   
-  if (userRole === 'super_admin') {
+  if (userRole === 'super_admin' || userRole === 'admin') {
     items.push({ id: 'admins', label: 'Admin Roles', icon: 'shield', path: '/admin/admins' });
+  }
+  
+  if (userRole === 'super_admin') {
     items.push({ id: 'settings', label: 'Settings', icon: 'settings', path: '/admin/settings' });
   }
   

@@ -56,12 +56,16 @@ export default function AdminRoles() {
   const [saving, setSaving] = useState(false);
 
   const isSuperAdmin = profile?.role === 'super_admin';
+  const isAdmin = profile?.role === 'admin';
+  const isStaff = profile?.role === 'staff';
 
   const fetch_ = async () => {
     setLoading(true);
     const roles = isSuperAdmin 
       ? ['admin', 'super_admin', 'employee', 'staff', 'manager']
-      : ['admin', 'employee', 'staff', 'manager']; // Non-super_admin cannot see super_admin
+      : isAdmin 
+        ? ['staff', 'employee', 'manager'] // Admin can only see staff, employee, manager
+        : []; // Staff cannot see any users
     const { data } = await supabase.from('user_profiles').select('*').in('role', roles).order('created_at', { ascending: false });
     setAdmins(data || []);
     setLoading(false);
@@ -71,6 +75,18 @@ export default function AdminRoles() {
   const existingSuperAdmin = admins.find((a: any) => a.role === 'super_admin' && a.id !== currentUser?.id);
 
   const updateRole = async (id: string, newRole: string) => {
+    // Staff cannot update roles
+    if (isStaff) {
+      toast.error('Staff members do not have permission to update roles.');
+      return;
+    }
+    
+    // Admin cannot assign super_admin or admin roles
+    if (isAdmin && (newRole === 'super_admin' || newRole === 'admin')) {
+      toast.warning('Admins can only assign Staff role.');
+      return;
+    }
+    
     if (newRole === 'super_admin' && existingSuperAdmin && existingSuperAdmin.id !== id) {
       toast.warning('Only one Super Admin is allowed!');
       return;
@@ -84,6 +100,18 @@ export default function AdminRoles() {
     e.preventDefault();
     if (!createForm.full_name || !createForm.username || !createForm.password) {
       toast.warning('Please fill in all required fields');
+      return;
+    }
+    
+    // Staff cannot create any accounts
+    if (isStaff) {
+      toast.error('Staff members do not have permission to create accounts.');
+      return;
+    }
+    
+    // Admin can only create staff accounts
+    if (isAdmin && createForm.role !== 'staff') {
+      toast.warning('Admins can only create Staff accounts. Please select Staff role.');
       return;
     }
     
@@ -223,6 +251,18 @@ export default function AdminRoles() {
   const handleDeleteUser = async (user: any) => {
     if (!confirm(`Are you sure you want to delete ${user.full_name || user.email}? This cannot be undone.`)) return;
     
+    // Staff cannot delete users
+    if (isStaff) {
+      toast.error('Staff members do not have permission to delete users.');
+      return;
+    }
+    
+    // Admin cannot delete super_admin or admin users
+    if (isAdmin && (user.role === 'super_admin' || user.role === 'admin')) {
+      toast.error('Admins can only delete Staff accounts.');
+      return;
+    }
+    
     if (user.id === currentUser?.id) {
       toast.error('You cannot delete your own account!');
       return;
@@ -338,13 +378,15 @@ export default function AdminRoles() {
           <p className="text-xs font-bold uppercase tracking-[0.2em] text-slate-500 dark:text-slate-400">Security</p>
           <h2 className={heading}>Admin & Staff Management</h2>
         </div>
-        <button 
-          onClick={() => setShowCreate(true)}
-          className="rounded-xl bg-[#1f7668] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#185f54]"
-        >
-          <span className="material-symbols-outlined text-[16px] align-middle mr-1">person_add</span>
-          Create Account
-        </button>
+        {!isStaff && (
+          <button 
+            onClick={() => setShowCreate(true)}
+            className="rounded-xl bg-[#1f7668] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#185f54]"
+          >
+            <span className="material-symbols-outlined text-[16px] align-middle mr-1">person_add</span>
+            Create Account
+          </button>
+        )}
       </header>
 
       <section className="grid grid-cols-1 gap-3 md:grid-cols-3">
@@ -392,7 +434,13 @@ export default function AdminRoles() {
                     <td className="py-3 pr-3">
                       <select value={a.role} onChange={(e) => updateRole(a.id, e.target.value)}
                         className={`rounded-full px-2.5 py-1 text-xs font-semibold ${roleColor(a.role)} cursor-pointer outline-none`}>
-                        {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
+                        {isSuperAdmin ? (
+                          ROLES.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)
+                        ) : isAdmin ? (
+                          <option value="staff">Staff</option>
+                        ) : (
+                          <option value="staff">Staff</option>
+                        )}
                       </select>
                     </td>
                     <td className="py-3 pr-3 text-xs text-slate-600 dark:text-slate-300">
@@ -498,9 +546,15 @@ export default function AdminRoles() {
                   onChange={(e) => setCreateForm({...createForm, role: e.target.value})}
                   className={inp}
                 >
-                  {ROLES.map(r => (
-                    <option key={r} value={r}>{ROLE_LABELS[r]}</option>
-                  ))}
+                  {isSuperAdmin ? (
+                    ROLES.map(r => (
+                      <option key={r} value={r}>{ROLE_LABELS[r]}</option>
+                    ))
+                  ) : isAdmin ? (
+                    <option value="staff">Staff</option>
+                  ) : (
+                    <option value="staff">Staff</option>
+                  )}
                 </select>
               </div>
               <div className="flex gap-2 pt-2">
@@ -633,9 +687,15 @@ export default function AdminRoles() {
                   onChange={(e) => setEditForm({ ...editForm, role: e.target.value })}
                   required
                 >
-                  {ROLES.map(r => (
-                    <option key={r} value={r}>{ROLE_LABELS[r]}</option>
-                  ))}
+                  {isSuperAdmin ? (
+                    ROLES.map(r => (
+                      <option key={r} value={r}>{ROLE_LABELS[r]}</option>
+                    ))
+                  ) : isAdmin ? (
+                    <option value="staff">Staff</option>
+                  ) : (
+                    <option value="staff">Staff</option>
+                  )}
                 </select>
               </div>
               <div className="flex gap-2 pt-2">
