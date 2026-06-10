@@ -44,7 +44,7 @@ export default function Header() {
 
   return (
     <>
-      <header className="vrs-theme-scope relative z-[90] mx-auto grid w-[95%] max-w-[1390px] grid-cols-[auto,1fr,auto] items-center gap-6 py-4">
+      <header className="vrs-theme-scope relative z-[90] mx-auto grid w-[95%] max-w-[1390px] grid-cols-[auto,1fr,auto] items-center gap-3 sm:gap-6 py-4">
         {/* Brand */}
         <Link href="/" className="group relative text-ink transition duration-200 hover:-translate-y-[1px] hover:text-[#164144]">
           <span className="vrs-brand-wordmark block text-[24px] font-extrabold leading-none tracking-tight lg:text-[34px]">
@@ -66,14 +66,14 @@ export default function Header() {
         </nav>
 
         {/* Right section */}
-        <div className="flex items-center justify-end gap-2 pr-1 sm:gap-3 sm:pr-0">
-          <button type="button" onClick={toggleTheme} className="rounded-xl border border-slate-200 bg-white p-2.5 text-slate-700 transition hover:-translate-y-0.5 hover:border-slate-400 dark:border-white/10 dark:bg-white/5 dark:text-slate-100" aria-label="Toggle theme" title="Toggle theme">
-            <span className="material-symbols-outlined">contrast</span>
+        <div className="flex items-center justify-end gap-1.5 sm:gap-3">
+          <button type="button" onClick={toggleTheme} className="rounded-xl border border-slate-200 bg-white p-2 sm:p-2.5 text-slate-700 transition hover:-translate-y-0.5 hover:border-slate-400 dark:border-white/10 dark:bg-white/5 dark:text-slate-100" aria-label="Toggle theme" title="Toggle theme">
+            <span className="material-symbols-outlined text-[20px] sm:text-[24px]">contrast</span>
           </button>
 
           {/* Hamburger button - mobile only, AFTER theme toggle */}
-          <button type="button" onClick={() => setMobileMenuOpen(!mobileMenuOpen)} className="lg:hidden rounded-xl border border-slate-200 bg-white p-2.5 text-slate-700 transition hover:bg-slate-50 dark:border-white/10 dark:bg-white/5 dark:text-slate-100" aria-label="Menu">
-            <span className="material-symbols-outlined">{mobileMenuOpen ? 'close' : 'menu'}</span>
+          <button type="button" onClick={() => setMobileMenuOpen(!mobileMenuOpen)} className="lg:hidden rounded-xl border border-slate-200 bg-white p-2 sm:p-2.5 text-slate-700 transition hover:bg-slate-50 dark:border-white/10 dark:bg-white/5 dark:text-slate-100" aria-label="Menu">
+            <span className="material-symbols-outlined text-[20px] sm:text-[24px]">{mobileMenuOpen ? 'close' : 'menu'}</span>
           </button>
 
           {showAsLoggedIn ? (
