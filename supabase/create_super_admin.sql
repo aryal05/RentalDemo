@@ -69,15 +69,6 @@ BEGIN
     );
 
     RAISE NOTICE 'Created new super admin user';
-  ELSE
-    -- Update existing user's password
-    UPDATE auth.users
-    SET encrypted_password = crypt(raw_password, gen_salt('bf')),
-        updated_at = now()
-    WHERE id = user_id;
-
-    RAISE NOTICE 'Updated existing super admin password';
-  END IF;
 
   -- Upsert into user_profiles
   INSERT INTO public.user_profiles (id, email, full_name, role, created_at)
