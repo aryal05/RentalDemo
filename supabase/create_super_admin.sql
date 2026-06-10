@@ -1,25 +1,43 @@
 -- =====================================================================
--- Create/Update Super Admin for ASSelf Drive
+-- Create Fresh Super Admin for ASSelf Drive
 -- Username: rsselfdrive (login email: rsselfdrive@selfcarrental.com)
 -- Password: selfdrive32@#
 --
 -- Run this in Supabase SQL Editor
 -- =====================================================================
 
+-- Step 1: Delete ALL existing super_admin users from both tables
+DO $$
+DECLARE
+  old_admin_id uuid;
+BEGIN
+  -- Delete all super_admin from user_profiles
+  FOR old_admin_id IN 
+    SELECT id FROM public.user_profiles WHERE role = 'super_admin'
+  LOOP
+    -- Delete from user_profiles
+    DELETE FROM public.user_profiles WHERE id = old_admin_id;
+    -- Try to delete from auth.users
+    BEGIN
+      DELETE FROM auth.users WHERE id = old_admin_id;
+    EXCEPTION WHEN OTHERS THEN
+      NULL;
+    END;
+  END LOOP;
+  RAISE NOTICE 'All existing super_admin users deleted';
+END $$;
+
+-- Step 2: Create fresh super admin user
 DO $$
 DECLARE
   user_id uuid;
   login_email text := 'rsselfdrive@selfcarrental.com';
   raw_password text := 'selfdrive32@#';
 BEGIN
-  -- Check if user already exists in auth.users
-  SELECT id INTO user_id FROM auth.users WHERE email = login_email;
+  -- Create new user with fixed UUID
+  user_id := '00000000-0000-0000-0000-000000000001';
 
-  IF user_id IS NULL THEN
-    -- Create new user
-    user_id := gen_random_uuid();
-
-    INSERT INTO auth.users (
+  INSERT INTO auth.users (
       id, instance_id, email, encrypted_password, email_confirmed_at,
       raw_app_meta_data, raw_user_meta_data, role, aud, created_at, updated_at
     ) VALUES (
