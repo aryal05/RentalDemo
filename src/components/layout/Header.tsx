@@ -8,6 +8,29 @@ import { useTheme } from '@/context/ThemeContext';
 import NotificationBell from '@/components/ui/NotificationBell';
 import BookingsModal from '@/components/ui/BookingsModal';
 
+// Logo component with fallback
+function CompanyLogo({ className = "" }: { className?: string }) {
+  const [hasError, setHasError] = useState(false);
+  
+  if (hasError) {
+    // Fallback to text-based logo when image is not found
+    return (
+      <div className={`${className} bg-gradient-to-br from-[#1f7668] to-[#2c766e] rounded-full flex items-center justify-center`}>
+        <span className="text-white font-extrabold text-[16px] lg:text-[20px]">AS</span>
+      </div>
+    );
+  }
+  
+  return (
+    <img 
+      src="/assets/images/ASMOBILITY.jpeg" 
+      alt="A.S. Mobility Pvt. Ltd." 
+      className={`${className} object-cover rounded-full border-2 border-[#1a5a8a]/20`}
+      onError={() => setHasError(true)}
+    />
+  );
+}
+
 export default function Header() {
   const { user, profile, signOut } = useAuth();
   const { toggleTheme } = useTheme();
@@ -46,13 +69,15 @@ export default function Header() {
     <>
       <header className="vrs-theme-scope relative z-[90] mx-auto grid w-[95%] max-w-[1390px] grid-cols-[auto,1fr,auto] items-center gap-3 sm:gap-6 py-4">
         {/* Brand */}
-        <Link href="/" className="group relative text-ink transition duration-200 hover:-translate-y-[1px] hover:text-[#164144]">
-          <span className="vrs-brand-wordmark block text-[24px] font-extrabold leading-none tracking-tight lg:text-[34px]">
-            <span className="text-[#E58C4E]">AS</span>
-            <span className="text-slate-800 dark:text-white">Self</span>
-          </span>
-          <span className="vrs-brand-tagline -mt-1 block text-[7px] font-semibold uppercase tracking-[0.16em] text-slate-600 dark:text-slate-300 lg:text-[11px]">Self Drive Car Rental</span>
-          <span className="vrs-brand-underline mt-1 block h-[2px] w-20 rounded-full bg-[linear-gradient(90deg,#E58C4E,#2C766E)] opacity-75 animate-glowPulse"></span>
+        <Link href="/" className="group relative flex items-center gap-2 text-ink transition duration-200 hover:-translate-y-[1px] hover:text-[#164144]">
+          <CompanyLogo className="h-[45px] w-[45px] lg:h-[55px] lg:w-[55px]" />
+          <div>
+            <span className="vrs-brand-wordmark block text-[16px] font-extrabold leading-none tracking-tight lg:text-[20px]">
+              <span className="text-[#E58C4E]">A.S.</span>
+              <span className="text-slate-800 dark:text-white"> Mobility</span>
+            </span>
+            <span className="vrs-brand-tagline block text-[7px] font-semibold uppercase tracking-[0.12em] text-slate-600 dark:text-slate-300 lg:text-[9px]">DRIVE | RENT | TRUST</span>
+          </div>
         </Link>
 
         {/* Desktop nav */}

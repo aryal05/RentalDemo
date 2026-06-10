@@ -46,6 +46,8 @@ export default function AdminVendorEnquiries() {
   const [rejectReason, setRejectReason] = useState('');
   const [saving, setSaving] = useState(false);
   const [imageModal, setImageModal] = useState<string | null>(null);
+  const [editMode, setEditMode] = useState(false);
+  const [editData, setEditData] = useState<any>(null);
   const perPage = 10;
 
   const fetch_ = async () => {
@@ -138,6 +140,60 @@ export default function AdminVendorEnquiries() {
     }
   };
 
+  const handleEdit = (e: any) => {
+    setEditData({
+      id: e.id,
+      full_name: e.full_name || '',
+      business_name: e.business_name || '',
+      email: e.email || '',
+      phone: e.phone || '',
+      city: e.city || '',
+      fleet_count: e.fleet_count || 1,
+      service_type: e.service_type || 'self_drive',
+      price_min: e.price_min || 0,
+      price_max: e.price_max || 0,
+      description: e.description || '',
+      status: e.status || 'pending',
+    });
+    setEditMode(true);
+  };
+
+  const handleSaveEdit = async () => {
+    if (!editData) return;
+    setSaving(true);
+    try {
+      const { error } = await supabase
+        .from('vendor_enquiries')
+        .update({
+          full_name: editData.full_name,
+          business_name: editData.business_name,
+          email: editData.email,
+          phone: editData.phone,
+          city: editData.city,
+          fleet_count: editData.fleet_count,
+          service_type: editData.service_type,
+          price_min: editData.price_min,
+          price_max: editData.price_max,
+          description: editData.description,
+          status: editData.status,
+          reviewed_at: editData.status !== detail?.status ? new Date().toISOString() : undefined,
+        })
+        .eq('id', editData.id);
+      if (error) throw error;
+      setEditMode(false);
+      setEditData(null);
+      await fetch_();
+      if (detail?.id === editData.id) {
+        setDetail((prev: any) => ({ ...prev, ...editData }));
+      }
+      toast.success('Vendor enquiry updated!');
+    } catch (err: any) {
+      toast.error('Failed to update: ' + err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-20">
@@ -215,19 +271,37 @@ export default function AdminVendorEnquiries() {
               </div>
             )}
 
-            {/* Action Buttons */}
-            {e.status === 'pending' && (
-              <div className="mt-6 flex flex-wrap gap-3">
-                <button onClick={() => handleApprove(e.id)} disabled={saving} className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-50">
-                  <span className="material-symbols-outlined text-[18px]">check_circle</span>
-                  Approve Vendor
+            {/* Action Buttons - Show for all statuses */}
+            <div className="mt-6 flex flex-wrap gap-3">
+              <button onClick={() => handleEdit(e)} disabled={saving} className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:opacity-50">
+                <span className="material-symbols-outlined text-[18px]">edit</span>
+                Edit Details
+              </button>
+              {e.status === 'pending' && (
+                <>
+                  <button onClick={() => handleApprove(e.id)} disabled={saving} className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-50">
+                    <span className="material-symbols-outlined text-[18px]">check_circle</span>
+                    Approve Vendor
+                  </button>
+                  <button onClick={() => setShowReject(true)} disabled={saving} className="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-rose-700 disabled:opacity-50">
+                    <span className="material-symbols-outlined text-[18px]">cancel</span>
+                    Reject
+                  </button>
+                </>
+              )}
+              {e.status !== 'pending' && (
+                <button onClick={() => { 
+                  supabase.from('vendor_enquiries').update({ status: 'pending', reviewed_at: null, rejection_reason: null }).eq('id', e.id).then(() => { fetch_(); setDetail((prev: any) => ({ ...prev, status: 'pending', rejection_reason: null })); toast.success('Status reset to pending'); });
+                }} disabled={saving} className="inline-flex items-center gap-2 rounded-xl border border-amber-500 px-5 py-2.5 text-sm font-semibold text-amber-600 transition hover:bg-amber-50 disabled:opacity-50">
+                  <span className="material-symbols-outlined text-[18px]">refresh</span>
+                  Reset to Pending
                 </button>
-                <button onClick={() => setShowReject(true)} disabled={saving} className="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-rose-700 disabled:opacity-50">
-                  <span className="material-symbols-outlined text-[18px]">cancel</span>
-                  Reject
-                </button>
-              </div>
-            )}
+              )}
+              <button onClick={() => handleDelete(e.id)} disabled={saving} className="inline-flex items-center gap-2 rounded-xl border border-rose-300 px-5 py-2.5 text-sm font-semibold text-rose-600 transition hover:bg-rose-50 disabled:opacity-50">
+                <span className="material-symbols-outlined text-[18px]">delete</span>
+                Delete
+              </button>
+            </div>
 
             {/* Reject Modal */}
             {showReject && (
@@ -238,6 +312,73 @@ export default function AdminVendorEnquiries() {
                   <div className="mt-4 flex justify-end gap-3">
                     <button onClick={() => { setShowReject(false); setRejectReason(''); }} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:text-slate-200">Cancel</button>
                     <button onClick={() => handleReject(e.id)} disabled={saving} className="rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-50">Reject</button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Edit Modal */}
+            {editMode && editData && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
+                <div className="w-full max-w-2xl rounded-2xl bg-white p-6 dark:bg-[#182226] my-8">
+                  <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-4">Edit Vendor Enquiry</h3>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1 block">Full Name</label>
+                      <input value={editData.full_name} onChange={(e) => setEditData({ ...editData, full_name: e.target.value })} className={inp} />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1 block">Business Name</label>
+                      <input value={editData.business_name} onChange={(e) => setEditData({ ...editData, business_name: e.target.value })} className={inp} />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1 block">Email</label>
+                      <input type="email" value={editData.email} onChange={(e) => setEditData({ ...editData, email: e.target.value })} className={inp} />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1 block">Phone</label>
+                      <input value={editData.phone} onChange={(e) => setEditData({ ...editData, phone: e.target.value })} className={inp} />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1 block">City / Location</label>
+                      <input value={editData.city} onChange={(e) => setEditData({ ...editData, city: e.target.value })} className={inp} />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1 block">Fleet Size</label>
+                      <input type="number" value={editData.fleet_count} onChange={(e) => setEditData({ ...editData, fleet_count: parseInt(e.target.value) || 1 })} className={inp} />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1 block">Service Type</label>
+                      <select value={editData.service_type} onChange={(e) => setEditData({ ...editData, service_type: e.target.value })} className={inp}>
+                        <option value="self_drive">Self-Drive</option>
+                        <option value="with_driver">With Driver</option>
+                        <option value="both">Both</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1 block">Status</label>
+                      <select value={editData.status} onChange={(e) => setEditData({ ...editData, status: e.target.value })} className={inp}>
+                        <option value="pending">Pending</option>
+                        <option value="approved">Approved</option>
+                        <option value="rejected">Rejected</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1 block">Price Min (NPR)</label>
+                      <input type="number" value={editData.price_min} onChange={(e) => setEditData({ ...editData, price_min: parseInt(e.target.value) || 0 })} className={inp} />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1 block">Price Max (NPR)</label>
+                      <input type="number" value={editData.price_max} onChange={(e) => setEditData({ ...editData, price_max: parseInt(e.target.value) || 0 })} className={inp} />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1 block">Description</label>
+                      <textarea value={editData.description} onChange={(e) => setEditData({ ...editData, description: e.target.value })} rows={3} className={inp + ' resize-none'} />
+                    </div>
+                  </div>
+                  <div className="mt-6 flex justify-end gap-3">
+                    <button onClick={() => { setEditMode(false); setEditData(null); }} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:text-slate-200">Cancel</button>
+                    <button onClick={handleSaveEdit} disabled={saving} className="rounded-xl bg-[#1f7668] px-4 py-2 text-sm font-semibold text-white hover:bg-[#185f54] disabled:opacity-50">Save Changes</button>
                   </div>
                 </div>
               </div>
@@ -350,6 +491,9 @@ export default function AdminVendorEnquiries() {
                         <button onClick={() => setDetail(e)} className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/10" title="View">
                           <span className="material-symbols-outlined text-[18px]">visibility</span>
                         </button>
+                        <button onClick={() => handleEdit(e)} className="rounded-lg p-1.5 text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-500/10" title="Edit">
+                          <span className="material-symbols-outlined text-[18px]">edit</span>
+                        </button>
                         {e.status === 'pending' && (
                           <>
                             <button onClick={() => handleApprove(e.id)} className="rounded-lg p-1.5 text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-500/10" title="Approve">
@@ -390,6 +534,73 @@ export default function AdminVendorEnquiries() {
           </div>
         )}
       </div>
+
+      {/* Edit Modal for List View */}
+      {editMode && editData && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
+          <div className="w-full max-w-2xl rounded-2xl bg-white p-6 dark:bg-[#182226] my-8">
+            <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-4">Edit Vendor Enquiry</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1 block">Full Name</label>
+                <input value={editData.full_name} onChange={(e) => setEditData({ ...editData, full_name: e.target.value })} className={inp} />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1 block">Business Name</label>
+                <input value={editData.business_name} onChange={(e) => setEditData({ ...editData, business_name: e.target.value })} className={inp} />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1 block">Email</label>
+                <input type="email" value={editData.email} onChange={(e) => setEditData({ ...editData, email: e.target.value })} className={inp} />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1 block">Phone</label>
+                <input value={editData.phone} onChange={(e) => setEditData({ ...editData, phone: e.target.value })} className={inp} />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1 block">City / Location</label>
+                <input value={editData.city} onChange={(e) => setEditData({ ...editData, city: e.target.value })} className={inp} />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1 block">Fleet Size</label>
+                <input type="number" value={editData.fleet_count} onChange={(e) => setEditData({ ...editData, fleet_count: parseInt(e.target.value) || 1 })} className={inp} />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1 block">Service Type</label>
+                <select value={editData.service_type} onChange={(e) => setEditData({ ...editData, service_type: e.target.value })} className={inp}>
+                  <option value="self_drive">Self-Drive</option>
+                  <option value="with_driver">With Driver</option>
+                  <option value="both">Both</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1 block">Status</label>
+                <select value={editData.status} onChange={(e) => setEditData({ ...editData, status: e.target.value })} className={inp}>
+                  <option value="pending">Pending</option>
+                  <option value="approved">Approved</option>
+                  <option value="rejected">Rejected</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1 block">Price Min (NPR)</label>
+                <input type="number" value={editData.price_min} onChange={(e) => setEditData({ ...editData, price_min: parseInt(e.target.value) || 0 })} className={inp} />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1 block">Price Max (NPR)</label>
+                <input type="number" value={editData.price_max} onChange={(e) => setEditData({ ...editData, price_max: parseInt(e.target.value) || 0 })} className={inp} />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1 block">Description</label>
+                <textarea value={editData.description} onChange={(e) => setEditData({ ...editData, description: e.target.value })} rows={3} className={inp + ' resize-none'} />
+              </div>
+            </div>
+            <div className="mt-6 flex justify-end gap-3">
+              <button onClick={() => { setEditMode(false); setEditData(null); }} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:text-slate-200">Cancel</button>
+              <button onClick={handleSaveEdit} disabled={saving} className="rounded-xl bg-[#1f7668] px-4 py-2 text-sm font-semibold text-white hover:bg-[#185f54] disabled:opacity-50">Save Changes</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

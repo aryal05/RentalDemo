@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabase';
 import { validateEmail, validateName } from '@/lib/validations';
 import { useToast } from '@/components/Toast';
@@ -8,8 +8,65 @@ import Link from 'next/link';
 import Header from '@/components/layout/Header';
 import Footer from '@/components/layout/Footer';
 
+// Default company settings (used as fallback)
+const DEFAULT_COMPANY = {
+  phone: '+977 970-452-0781',
+  email: 'info@asselfdrive.com',
+  address: 'Banasthali, Kathmandu, Nepal',
+  whatsapp: '9779704520781',
+};
+
+// Hook to fetch company settings dynamically
+function useCompanySettings() {
+  const [company, setCompany] = useState(DEFAULT_COMPANY);
+  const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    const fetchSettings = async () => {
+      try {
+        // Fetch from app_settings (always available)
+        const { data: appSettings } = await supabase
+          .from('app_settings')
+          .select('*');
+
+        if (appSettings && appSettings.length > 0) {
+          const settingsMap: Record<string, string> = {};
+          appSettings.forEach((s: any) => {
+            settingsMap[s.key] = s.value;
+          });
+
+          // Only update if we have actual values
+          if (settingsMap.company_phone || settingsMap.company_email || settingsMap.company_address) {
+            // Extract WhatsApp number from phone (remove spaces, dashes, and + sign)
+            const phoneNumber = settingsMap.company_phone || DEFAULT_COMPANY.phone;
+            const whatsappNumber = phoneNumber.replace(/[\s\-+]/g, '');
+            
+            setCompany({
+              phone: settingsMap.company_phone || DEFAULT_COMPANY.phone,
+              email: settingsMap.company_email || DEFAULT_COMPANY.email,
+              address: settingsMap.company_address || DEFAULT_COMPANY.address,
+              whatsapp: whatsappNumber || DEFAULT_COMPANY.whatsapp,
+            });
+          }
+        }
+      } catch (err) {
+        console.log('Using default contact settings');
+      } finally {
+        setLoaded(true);
+      }
+    };
+
+    fetchSettings();
+  }, []);
+
+  return { company, loaded };
+}
+
 export default function Contact() {
   const toast = useToast();
+  
+  // Fetch dynamic company settings
+  const { company, loaded: settingsLoaded } = useCompanySettings();
   const [form, setForm] = useState({ name: '', email: '', subject: '', message: '' });
   const [submitted, setSubmitted] = useState(false);
   const [sending, setSending] = useState(false);
@@ -87,19 +144,19 @@ export default function Contact() {
           <div className="bg-white dark:bg-[#182226] rounded-[20px] px-7 py-8 md:px-9 md:py-10 shadow-[0_4px_24px_rgba(12,35,38,0.06)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.25)] border border-black/[0.04] dark:border-white/[0.06] transition-[box-shadow,transform] duration-300 hover:shadow-[0_12px_40px_rgba(12,35,38,0.1)] dark:hover:shadow-[0_12px_40px_rgba(0,0,0,0.35)] hover:-translate-y-0.5">
             <h2 className="font-poppins text-2xl font-bold text-ink dark:text-[#e2e8f0] mb-7 mt-0">Contact Information</h2>
 
-            <a href="tel:+9779704520781" className="flex items-center gap-4 p-4 rounded-[14px] bg-[#F8F9F7] dark:bg-[#1c2a2e] mb-3.5 transition-[background,box-shadow,transform] duration-200 no-underline text-inherit cursor-pointer hover:bg-[#f0f2ee] dark:hover:bg-[#223438] hover:shadow-[0_4px_16px_rgba(12,35,38,0.08)] dark:hover:shadow-[0_4px_16px_rgba(0,0,0,0.2)] hover:-translate-y-px">
+            <a href={`tel:${company.phone.replace(/\s/g, '')}`} className="flex items-center gap-4 p-4 rounded-[14px] bg-[#F8F9F7] dark:bg-[#1c2a2e] mb-3.5 transition-[background,box-shadow,transform] duration-200 no-underline text-inherit cursor-pointer hover:bg-[#f0f2ee] dark:hover:bg-[#223438] hover:shadow-[0_4px_16px_rgba(12,35,38,0.08)] dark:hover:shadow-[0_4px_16px_rgba(0,0,0,0.2)] hover:-translate-y-px">
               <div className="w-12 h-12 rounded-[14px] flex items-center justify-center shrink-0 bg-[rgba(20,95,89,0.1)] dark:bg-[rgba(20,95,89,0.2)] text-[#145f59] dark:text-[#5bbfb5]">
                 <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6 19.79 19.79 0 01-3.07-8.67A2 2 0 014.11 2h3a2 2 0 012 1.72 12.84 12.84 0 00.7 2.81 2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45 12.84 12.84 0 002.81.7A2 2 0 0122 16.92z"/>
                 </svg>
               </div>
               <div>
-                <p className="font-poppins text-[15px] font-semibold text-ink dark:text-[#e2e8f0] m-0">+977 970-452-0781</p>
+                <p className="font-poppins text-[15px] font-semibold text-ink dark:text-[#e2e8f0] m-0">{company.phone}</p>
                 <p className="font-poppins text-xs text-muted dark:text-[#8a9298] mt-0.5 mb-0">Available Mon to Sat, 9AM to 6PM</p>
               </div>
             </a>
 
-            <a href="mailto:info@rentavehicle.com" className="flex items-center gap-4 p-4 rounded-[14px] bg-[#F8F9F7] dark:bg-[#1c2a2e] mb-3.5 transition-[background,box-shadow,transform] duration-200 no-underline text-inherit cursor-pointer hover:bg-[#f0f2ee] dark:hover:bg-[#223438] hover:shadow-[0_4px_16px_rgba(12,35,38,0.08)] dark:hover:shadow-[0_4px_16px_rgba(0,0,0,0.2)] hover:-translate-y-px">
+            <a href={`mailto:${company.email}`} className="flex items-center gap-4 p-4 rounded-[14px] bg-[#F8F9F7] dark:bg-[#1c2a2e] mb-3.5 transition-[background,box-shadow,transform] duration-200 no-underline text-inherit cursor-pointer hover:bg-[#f0f2ee] dark:hover:bg-[#223438] hover:shadow-[0_4px_16px_rgba(12,35,38,0.08)] dark:hover:shadow-[0_4px_16px_rgba(0,0,0,0.2)] hover:-translate-y-px">
               <div className="w-12 h-12 rounded-[14px] flex items-center justify-center shrink-0 bg-[rgba(229,140,78,0.12)] dark:bg-[rgba(229,140,78,0.15)] text-[#c97a3a] dark:text-[#e5a05e]">
                 <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <rect x="2" y="4" width="20" height="16" rx="2"/>
@@ -107,12 +164,12 @@ export default function Contact() {
                 </svg>
               </div>
               <div>
-                <p className="font-poppins text-[15px] font-semibold text-ink dark:text-[#e2e8f0] m-0">info@rentavehicle.com</p>
+                <p className="font-poppins text-[15px] font-semibold text-ink dark:text-[#e2e8f0] m-0">{company.email}</p>
                 <p className="font-poppins text-xs text-muted dark:text-[#8a9298] mt-0.5 mb-0">Response within 24 hours</p>
               </div>
             </a>
 
-            <a href="https://maps.google.com/?q=Self+Drive+Kathmandu+Banasthali" target="_blank" rel="noopener noreferrer" className="flex items-center gap-4 p-4 rounded-[14px] bg-[#F8F9F7] dark:bg-[#1c2a2e] mb-3.5 transition-[background,box-shadow,transform] duration-200 no-underline text-inherit cursor-pointer hover:bg-[#f0f2ee] dark:hover:bg-[#223438] hover:shadow-[0_4px_16px_rgba(12,35,38,0.08)] dark:hover:shadow-[0_4px_16px_rgba(0,0,0,0.2)] hover:-translate-y-px">
+            <a href={`https://maps.google.com/?q=${encodeURIComponent(company.address)}`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-4 p-4 rounded-[14px] bg-[#F8F9F7] dark:bg-[#1c2a2e] mb-3.5 transition-[background,box-shadow,transform] duration-200 no-underline text-inherit cursor-pointer hover:bg-[#f0f2ee] dark:hover:bg-[#223438] hover:shadow-[0_4px_16px_rgba(12,35,38,0.08)] dark:hover:shadow-[0_4px_16px_rgba(0,0,0,0.2)] hover:-translate-y-px">
               <div className="w-12 h-12 rounded-[14px] flex items-center justify-center shrink-0 bg-[rgba(20,95,89,0.1)] dark:bg-[rgba(20,95,89,0.2)] text-[#145f59] dark:text-[#5bbfb5]">
                 <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/>
@@ -120,12 +177,12 @@ export default function Contact() {
                 </svg>
               </div>
               <div>
-                <p className="font-poppins text-[15px] font-semibold text-ink dark:text-[#e2e8f0] m-0">Self Drive Kathmandu</p>
-                <p className="font-poppins text-xs text-muted dark:text-[#8a9298] mt-0.5 mb-0">Banasthali · Open in Maps</p>
+                <p className="font-poppins text-[15px] font-semibold text-ink dark:text-[#e2e8f0] m-0">{company.address.split(',')[0]}</p>
+                <p className="font-poppins text-xs text-muted dark:text-[#8a9298] mt-0.5 mb-0">{company.address.split(',').slice(1).join(',').trim() || 'Open in Maps'}</p>
               </div>
             </a>
 
-            <a href="https://wa.me/9779704520781?text=Hi%2C%20I%27m%20interested%20in%20renting%20a%20vehicle." target="_blank" rel="noopener noreferrer" className="flex items-center gap-4 p-4 rounded-[14px] bg-[#F8F9F7] dark:bg-[#1c2a2e] mb-3.5 transition-[background,box-shadow,transform] duration-200 no-underline text-inherit cursor-pointer hover:bg-[#f0f2ee] dark:hover:bg-[#223438] hover:shadow-[0_4px_16px_rgba(12,35,38,0.08)] dark:hover:shadow-[0_4px_16px_rgba(0,0,0,0.2)] hover:-translate-y-px">
+            <a href={`https://wa.me/${company.whatsapp}?text=Hi%2C%20I%27m%20interested%20in%20renting%20a%20vehicle.`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-4 p-4 rounded-[14px] bg-[#F8F9F7] dark:bg-[#1c2a2e] mb-3.5 transition-[background,box-shadow,transform] duration-200 no-underline text-inherit cursor-pointer hover:bg-[#f0f2ee] dark:hover:bg-[#223438] hover:shadow-[0_4px_16px_rgba(12,35,38,0.08)] dark:hover:shadow-[0_4px_16px_rgba(0,0,0,0.2)] hover:-translate-y-px">
               <div className="w-12 h-12 rounded-[14px] flex items-center justify-center shrink-0 bg-[rgba(37,211,102,0.1)] dark:bg-[rgba(37,211,102,0.15)] text-[#25d366] dark:text-[#34d76a]">
                 <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
                   <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/>

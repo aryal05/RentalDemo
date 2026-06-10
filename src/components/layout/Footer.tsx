@@ -1,9 +1,72 @@
 'use client';
 
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { supabase } from '@/lib/supabase';
+
+// Default company settings
+const DEFAULT_COMPANY = {
+  phone: '+977 970-452-0781',
+  email: 'info@asselfdrive.com',
+  address: 'Banasthali, Kathmandu, Nepal',
+};
+
+// Logo component with fallback
+function CompanyLogo({ className = "" }: { className?: string }) {
+  const [hasError, setHasError] = useState(false);
+  
+  if (hasError) {
+    // Fallback to text-based logo when image is not found
+    return (
+      <div className={`${className} bg-gradient-to-br from-[#1f7668] to-[#2c766e] rounded-full flex items-center justify-center`}>
+        <span className="text-white font-extrabold text-[18px]">AS</span>
+      </div>
+    );
+  }
+  
+  return (
+    <img 
+      src="/assets/images/ASMOBILITY.jpeg" 
+      alt="A.S. Mobility Pvt. Ltd." 
+      className={`${className} object-cover rounded-full border-2 border-[#1a5a8a]/20`}
+      onError={() => setHasError(true)}
+    />
+  );
+}
 
 export default function Footer() {
   const year = new Date().getFullYear();
+  const [company, setCompany] = useState(DEFAULT_COMPANY);
+
+  // Fetch company settings
+  useEffect(() => {
+    const fetchSettings = async () => {
+      try {
+        const { data: appSettings } = await supabase
+          .from('app_settings')
+          .select('*');
+
+        if (appSettings && appSettings.length > 0) {
+          const settingsMap: Record<string, string> = {};
+          appSettings.forEach((s: any) => {
+            settingsMap[s.key] = s.value;
+          });
+
+          if (settingsMap.company_phone || settingsMap.company_email || settingsMap.company_address) {
+            setCompany({
+              phone: settingsMap.company_phone || DEFAULT_COMPANY.phone,
+              email: settingsMap.company_email || DEFAULT_COMPANY.email,
+              address: settingsMap.company_address || DEFAULT_COMPANY.address,
+            });
+          }
+        }
+      } catch (err) {
+        // Use default settings
+      }
+    };
+
+    fetchSettings();
+  }, []);
 
   const openTerms = () => {
     // Trigger the Terms floating button's modal via a custom event
@@ -16,12 +79,15 @@ export default function Footer() {
       <div className="relative z-10 mx-auto w-full max-w-[1200px] px-4 py-12 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-[2fr_1.2fr_1fr_1.5fr] lg:gap-16">
           <div className="max-w-[280px]">
-            <div className="mb-4">
-              <h2 className="text-[28px] font-black leading-none tracking-tight">
-                <span className="text-[#E58C4E]">AS</span>
-                <span className="text-slate-800 dark:text-slate-100">Self</span>
-              </h2>
-              <p className="mt-1 text-[10px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">Self Drive Car Rental Nepal</p>
+            <div className="mb-4 flex items-center gap-3">
+              <CompanyLogo className="h-[50px] w-[50px]" />
+              <div>
+                <h2 className="text-[20px] font-black leading-none tracking-tight">
+                  <span className="text-[#E58C4E]">A.S.</span>
+                  <span className="text-slate-800 dark:text-slate-100"> Mobility</span>
+                </h2>
+                <p className="mt-0.5 text-[8px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">DRIVE | RENT | TRUST</p>
+              </div>
             </div>
             <p className="text-[13px] leading-relaxed text-slate-600 dark:text-slate-400">
               Your trusted partner for premium vehicle rentals in Nepal. We offer a wide selection of well-maintained cars, transparent pricing, and exceptional customer service.
@@ -33,15 +99,15 @@ export default function Footer() {
             <ul className="space-y-4">
               <li className="flex items-start gap-3">
                 <span className="material-symbols-outlined mt-0.5 text-[18px] text-slate-400 dark:text-slate-500">location_on</span>
-                <div className="text-[13px] leading-relaxed text-slate-600 dark:text-slate-400"><div>Self Drive Kathmandu</div><div>Banasthali, Nepal</div></div>
+                <div className="text-[13px] leading-relaxed text-slate-600 dark:text-slate-400"><div>{company.address.split(',')[0]}</div><div>{company.address.split(',').slice(1).join(',').trim()}</div></div>
               </li>
               <li className="flex items-start gap-3">
                 <span className="material-symbols-outlined mt-0.5 text-[18px] text-slate-400 dark:text-slate-500">phone</span>
-                <div className="text-[13px] leading-relaxed text-slate-600 dark:text-slate-400"><a href="tel:+9779704520781" className="transition-colors hover:text-[#ff6b35]">+977 970-452-0781</a></div>
+                <div className="text-[13px] leading-relaxed text-slate-600 dark:text-slate-400"><a href={`tel:${company.phone.replace(/\s/g, '')}`} className="transition-colors hover:text-[#ff6b35]">{company.phone}</a></div>
               </li>
               <li className="flex items-start gap-3">
                 <span className="material-symbols-outlined mt-0.5 text-[18px] text-slate-400 dark:text-slate-500">mail</span>
-                <a href="mailto:info@asselfdrive.com" className="text-[13px] text-slate-600 transition-colors hover:text-[#ff6b35] dark:text-slate-400">info@asselfdrive.com</a>
+                <a href={`mailto:${company.email}`} className="text-[13px] text-slate-600 transition-colors hover:text-[#ff6b35] dark:text-slate-400">{company.email}</a>
               </li>
             </ul>
           </div>
@@ -69,7 +135,7 @@ export default function Footer() {
       </div>
 
       <div className="border-t border-slate-300/50 py-6 dark:border-slate-700">
-        <p className="text-center text-[12px] text-slate-500 dark:text-slate-400">Copyright &copy;{year} <span className="text-[#E58C4E] font-semibold">AS</span><span className="font-semibold">Self</span>. All rights reserved</p>
+        <p className="text-center text-[12px] text-slate-500 dark:text-slate-400">Copyright &copy;{year} <span className="text-[#E58C4E] font-semibold">A.S.</span><span className="font-semibold"> Mobility Pvt. Ltd.</span> All rights reserved</p>
       </div>
     </footer>
   );

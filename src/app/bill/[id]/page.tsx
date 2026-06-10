@@ -6,12 +6,36 @@ import { supabase } from '@/lib/supabase';
 import { KeyRound, Car, Calendar, User, CreditCard, MapPin, Phone, Mail, CheckCircle, Clock, AlertCircle } from 'lucide-react';
 
 const COMPANY = {
-  name: 'ASSELF DRIVE',
+  name: 'A.S. MOBILITY PVT. LTD.',
+  tagline: 'DRIVE | RENT | TRUST',
   address: 'Banasthali, Kathmandu, Nepal',
   website: 'www.asselfdrive.com',
   email: 'info@asselfdrive.com',
   phone: '+977 970-452-0781',
 };
+
+// Logo component with fallback
+function CompanyLogo({ className = "w-12 h-12" }: { className?: string }) {
+  const [hasError, setHasError] = useState(false);
+  
+  if (hasError) {
+    // Fallback to icon when logo is not found
+    return (
+      <div className={`${className} bg-[#1f7668] rounded-full flex items-center justify-center`}>
+        <KeyRound className="w-6 h-6 text-white" />
+      </div>
+    );
+  }
+  
+  return (
+    <img 
+      src="/assets/images/ASMOBILITY.jpeg" 
+      alt="A.S. Mobility" 
+      className={`${className} object-cover rounded-full border-2 border-[#1a5a8a]/20`}
+      onError={() => setHasError(true)}
+    />
+  );
+}
 
 const formatRs = (n: number) => `NPR ${(n || 0).toLocaleString('en-IN')}`;
 const formatDate = (d: string) => d ? new Date(d).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
@@ -156,11 +180,10 @@ export default function BillPage() {
         <div className="bg-white rounded-2xl shadow-lg p-6 mb-4">
           <div className="flex items-center justify-between flex-wrap gap-4">
             <div className="flex items-center gap-3">
-              <div className="bg-[#1f7668] p-2 rounded-xl">
-                <KeyRound className="w-6 h-6 text-white" />
-              </div>
+              <CompanyLogo className="w-12 h-12" />
               <div>
                 <h1 className="text-xl font-bold text-gray-900">{COMPANY.name}</h1>
+                <p className="text-xs font-semibold text-[#1f7668] tracking-wider">{COMPANY.tagline}</p>
                 <p className="text-sm text-gray-500">{COMPANY.address}</p>
               </div>
             </div>

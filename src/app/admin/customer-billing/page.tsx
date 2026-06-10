@@ -158,14 +158,25 @@ export default function CustomerBilling() {
     setHistoryLoading(false);
   };
 
-  const openInvoice = (booking: any, customer: any) => {
+  const openInvoice = async (booking: any, customer: any) => {
     const days = booking.start_date && booking.end_date 
       ? Math.max(1, Math.ceil((new Date(booking.end_date).getTime() - new Date(booking.start_date).getTime()) / 86400000)) 
       : 1;
     const ratePerDay = days > 0 ? (booking.base_amount || booking.total_amount || 0) / days : 0;
     
+    // Get next invoice number from database
+    let invoiceNumber = `INV-${Date.now().toString(36).toUpperCase().slice(-6)}`;
+    try {
+      const { data: nextNum, error } = await supabase.rpc('get_next_invoice_number');
+      if (!error && nextNum) {
+        invoiceNumber = `INV-${String(nextNum).padStart(4, '0')}`;
+      }
+    } catch (e) {
+      console.log('Could not get sequential invoice number, using fallback');
+    }
+    
     const invoicePayload = {
-      invoiceNumber: `INV-${Date.now().toString(36).toUpperCase().slice(-6)}`,
+      invoiceNumber,
       bookingRef: booking.booking_code || booking.id?.slice(0, 12),
       issueDate: new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }),
       customer: {

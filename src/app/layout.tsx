@@ -9,18 +9,18 @@ import WhatsAppFloat from "@/components/ui/WhatsAppFloat";
 export const metadata: Metadata = {
   metadataBase: new URL('https://asselfdrive.com'),
   title: {
-    default: 'ASSelf Drive | Self Drive Car Rental Kathmandu Nepal',
-    template: '%s | ASSelf Drive Kathmandu',
+    default: 'A.S. Mobility | Self Drive Car Rental Kathmandu Nepal',
+    template: '%s | A.S. Mobility Kathmandu',
   },
-  description: 'ASSelf Drive - Affordable self drive car rental in Banasthali Ring Road, Kathmandu, Nepal. Rent cars, SUVs & vehicles without driver. Book online now!',
-  keywords: ['self drive car rental kathmandu', 'vehicle rental kathmandu', 'self drive vehicle rental nepal', 'car rental banasthali', 'rental vehicle kathmandu', 'self drive cars nepal', 'car hire kathmandu', 'rent car without driver nepal', 'ASSelf Drive'],
-  authors: [{ name: 'ASSelf Drive', url: 'https://asselfdrive.com' }],
-  creator: 'ASSelf Drive',
-  publisher: 'ASSelf Drive',
+  description: 'A.S. Mobility Pvt. Ltd. - Affordable self drive car rental in Banasthali Ring Road, Kathmandu, Nepal. Rent cars, SUVs & vehicles without driver. Book online now!',
+  keywords: ['self drive car rental kathmandu', 'vehicle rental kathmandu', 'self drive vehicle rental nepal', 'car rental banasthali', 'rental vehicle kathmandu', 'self drive cars nepal', 'car hire kathmandu', 'rent car without driver nepal', 'A.S. Mobility', 'AS Self Drive'],
+  authors: [{ name: 'A.S. Mobility Pvt. Ltd.', url: 'https://asselfdrive.com' }],
+  creator: 'A.S. Mobility Pvt. Ltd.',
+  publisher: 'A.S. Mobility Pvt. Ltd.',
   icons: {
-    icon: '/favicon.ico',
-    shortcut: '/favicon.ico',
-    apple: '/apple-touch-icon.png',
+    icon: '/assets/images/ASMOBILITY.jpeg',
+    shortcut: '/assets/images/ASMOBILITY.jpeg',
+    apple: '/assets/images/ASMOBILITY.jpeg',
   },
   robots: {
     index: true,
@@ -39,22 +39,22 @@ export const metadata: Metadata = {
   openGraph: {
     type: 'website',
     url: 'https://asselfdrive.com',
-    title: 'ASSelf Drive | Self Drive Car Rental Kathmandu',
+    title: 'A.S. Mobility | Self Drive Car Rental Kathmandu',
     description: 'Affordable self drive car rental in Banasthali, Kathmandu. Rent cars & SUVs without driver. Well-maintained vehicles at best rates.',
-    siteName: 'ASSelf Drive',
+    siteName: 'A.S. Mobility Pvt. Ltd.',
     locale: 'en_US',
     images: [
       {
         url: '/og-image.jpg',
         width: 1200,
         height: 630,
-        alt: 'ASSelf Drive - Self Drive Car Rental Kathmandu Nepal',
+        alt: 'A.S. Mobility - Self Drive Car Rental Kathmandu Nepal',
       },
     ],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'ASSelf Drive | Self Drive Car Rental Kathmandu',
+    title: 'A.S. Mobility | Self Drive Car Rental Kathmandu',
     description: 'Affordable self drive car & vehicle rental in Kathmandu, Nepal. Drive yourself at the best rates!',
     images: ['/og-image.jpg'],
   },
@@ -84,6 +84,8 @@ export default function RootLayout({
   return (
     <html lang="en">
       <head>
+        <link rel="icon" href="/assets/images/ASMOBILITY.jpeg" type="image/jpeg" />
+        <link rel="apple-touch-icon" href="/assets/images/ASMOBILITY.jpeg" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
@@ -106,8 +108,8 @@ export default function RootLayout({
                 {
                   "@type": ["LocalBusiness", "CarRental"],
                   "@id": "https://asselfdrive.com/#business",
-                  "name": "ASSelf Drive",
-                  "alternateName": ["ASSelf Drive Car Rental", "AS Self Drive", "Self Drive Kathmandu"],
+                  "name": "A.S. Mobility Pvt. Ltd.",
+                  "alternateName": ["A.S. Mobility", "AS Self Drive", "Self Drive Kathmandu"],
                   "description": "Best self drive car and vehicle rental service in Banasthali Ring Road, Kathmandu, Nepal. Affordable daily rates for cars, SUVs and luxury vehicles without driver. Book online or call now!",
                   "url": "https://asselfdrive.com",
                   "telephone": "+977-9704520781",
@@ -187,11 +189,11 @@ export default function RootLayout({
                 {
                   "@type": "Organization",
                   "@id": "https://asselfdrive.com/#organization",
-                  "name": "ASSelf Drive",
+                  "name": "A.S. Mobility Pvt. Ltd.",
                   "url": "https://asselfdrive.com",
                   "logo": {
                     "@type": "ImageObject",
-                    "url": "https://asselfdrive.com/logo.png"
+                    "url": "https://asselfdrive.com/assets/images/ASMOBILITY.jpeg"
                   },
                   "contactPoint": {
                     "@type": "ContactPoint",
@@ -205,7 +207,7 @@ export default function RootLayout({
                   "@type": "WebSite",
                   "@id": "https://asselfdrive.com/#website",
                   "url": "https://asselfdrive.com",
-                  "name": "ASSelf Drive - Self Drive Car Rental Kathmandu Nepal",
+                  "name": "A.S. Mobility - Self Drive Car Rental Kathmandu Nepal",
                   "description": "Book self drive cars and vehicles in Kathmandu, Nepal at affordable rates",
                   "publisher": { "@id": "https://asselfdrive.com/#organization" },
                   "potentialAction": {
@@ -238,15 +240,15 @@ export default function RootLayout({
                       "name": "Can I rent a car without a driver in Nepal?",
                       "acceptedAnswer": {
                         "@type": "Answer",
-                        "text": "Yes! ASSelf Drive specializes in self-drive car rentals. You can rent cars, SUVs, and vehicles without a driver. We provide well-maintained vehicles with full insurance coverage."
+                        "text": "Yes! A.S. Mobility specializes in self-drive car rentals. You can rent cars, SUVs, and vehicles without a driver. We provide well-maintained vehicles with full insurance coverage."
                       }
                     },
                     {
                       "@type": "Question",
-                      "name": "Where is ASSelf Drive located?",
+                      "name": "Where is A.S. Mobility located?",
                       "acceptedAnswer": {
                         "@type": "Answer",
-                        "text": "ASSelf Drive is located at Banasthali Ring Road, Kathmandu, Nepal. We offer pickup and drop-off services within Kathmandu valley. Contact us at +977 970-452-0781."
+                        "text": "A.S. Mobility Pvt. Ltd. is located at Banasthali Ring Road, Kathmandu, Nepal. We offer pickup and drop-off services within Kathmandu valley. Contact us at +977 970-452-0781."
                       }
                     },
                     {

@@ -1,17 +1,44 @@
 'use client';
 
+import { useState, useEffect } from 'react';
 import { usePathname } from 'next/navigation';
+import { supabase } from '@/lib/supabase';
+
+const DEFAULT_PHONE = '9779704520781';
 
 const WhatsAppFloat = () => {
   const pathname = usePathname();
+  const [phoneNumber, setPhoneNumber] = useState(DEFAULT_PHONE);
+  
+  // Fetch phone number from settings
+  useEffect(() => {
+    const fetchSettings = async () => {
+      try {
+        const { data: appSettings } = await supabase
+          .from('app_settings')
+          .select('*')
+          .eq('key', 'company_phone')
+          .single();
+
+        if (appSettings?.value) {
+          // Remove spaces, dashes, and + sign for WhatsApp format
+          const cleanPhone = appSettings.value.replace(/[\s\-+]/g, '');
+          setPhoneNumber(cleanPhone);
+        }
+      } catch (err) {
+        // Use default phone
+      }
+    };
+
+    fetchSettings();
+  }, []);
   
   // Hide on admin pages
   if (pathname?.startsWith('/admin')) {
     return null;
   }
 
-  const phoneNumber = '9779704520781';
-  const message = encodeURIComponent("Hi, I'm interested in renting a vehicle from ASSelf.");
+  const message = encodeURIComponent("Hi, I'm interested in renting a vehicle from A.S. Mobility.");
   const whatsappUrl = `https://wa.me/${phoneNumber}?text=${message}`;
 
   return (

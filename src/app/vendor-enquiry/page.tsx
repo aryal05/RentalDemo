@@ -197,7 +197,7 @@ export default function VendorEnquiry() {
             Become a <span className="text-accent">Vendor</span>
           </h1>
           <p className="font-poppins text-[15px] text-white/70 mt-3 max-w-[520px] mx-auto leading-[1.6] relative">
-            Partner with ASSelf and grow your car rental business. List your vehicles and reach thousands of customers looking for quality rentals.
+            Become a trusted partner of AS Self Drive and unlock new opportunities for your business.
           </p>
         </div>
 
@@ -225,7 +225,7 @@ export default function VendorEnquiry() {
               ) : (
                 <>
                   <h2 className="font-poppins text-2xl font-bold text-ink dark:text-[#e2e8f0] mb-2">Vendor Registration Form</h2>
-                  <p className="font-poppins text-sm text-muted dark:text-[#8a9298] mb-7">Fill in your details to register as a vendor partner with ASSelf.</p>
+                  <p className="font-poppins text-sm text-muted dark:text-[#8a9298] mb-7">Become a trusted partner of AS Self Drive and unlock new opportunities for your business.</p>
 
                   {errors.submit && (
                     <div className="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm dark:bg-rose-500/10 dark:border-rose-500/30 dark:text-rose-300">
@@ -373,7 +373,7 @@ export default function VendorEnquiry() {
                       <label className="flex items-start gap-3 cursor-pointer">
                         <input id="venfield-terms_accepted" type="checkbox" checked={form.terms_accepted} onChange={update('terms_accepted')} className="mt-1 w-5 h-5 rounded border-[#dfe3dc] text-[#145f59] focus:ring-[#145f59] cursor-pointer" />
                         <span className="text-sm text-ink dark:text-[#e2e8f0]">
-                          I agree to the <a href="#terms" className="text-[#145f59] dark:text-[#5bbfb5] font-semibold hover:underline">Terms & Conditions</a> of ASSelf vendor partnership program.
+                          I agree to the <a href="#terms" className="text-[#145f59] dark:text-[#5bbfb5] font-semibold hover:underline">Terms & Conditions</a> of A.S. Mobility vendor partnership program.
                         </span>
                       </label>
                       {errors.terms_accepted && <p className="text-rose-500 text-xs mt-2 ml-8">{errors.terms_accepted}</p>}

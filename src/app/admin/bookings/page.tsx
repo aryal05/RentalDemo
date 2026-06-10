@@ -303,7 +303,19 @@ export default function AdminBookings() {
         createForm.notes
       ].filter(Boolean).join(' | ');
       
+      // Get next booking number for sequential booking code
+      let bookingCode = `VB-${Date.now().toString(36).toUpperCase().slice(-6)}`;
+      try {
+        const { data: nextNum, error: numError } = await supabase.rpc('get_next_booking_number');
+        if (!numError && nextNum) {
+          bookingCode = `VB-${String(nextNum).padStart(4, '0')}`;
+        }
+      } catch (e) {
+        console.log('Could not get sequential booking number, using fallback');
+      }
+      
       const { data, error } = await supabase.from('bookings').insert({
+        booking_code: bookingCode,
         vehicle_id: createForm.vehicle_id,
         customer_name: createForm.customer_name,
         customer_email: createForm.customer_email,
@@ -551,9 +563,20 @@ export default function AdminBookings() {
     const pickupLoc = b.notes?.match(/Pickup:\s*([^|]+)/)?.[1]?.trim() || b.pickup_location || 'Kathmandu';
     const dropoffLoc = b.notes?.match(/Dropoff:\s*([^|]+)/)?.[1]?.trim() || pickupLoc;
     
+    // Get next invoice number from database
+    let invoiceNumber = `INV-${Date.now().toString(36).toUpperCase().slice(-6)}`;
+    try {
+      const { data: nextNum, error } = await supabase.rpc('get_next_invoice_number');
+      if (!error && nextNum) {
+        invoiceNumber = `INV-${String(nextNum).padStart(4, '0')}`;
+      }
+    } catch (e) {
+      console.log('Could not get sequential invoice number, using fallback');
+    }
+    
     const invoiceData = {
       _bookingId: b.id,
-      invoiceNumber: `INV-${Date.now().toString(36).toUpperCase().slice(-6)}`,
+      invoiceNumber,
       bookingRef: b.booking_code || b.id?.slice(0, 12),
       issueDate: new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }),
       customer: {

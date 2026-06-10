@@ -82,7 +82,7 @@ function HomeContent() {
           </div>
 
           <img loading="lazy" src="/assets/images/car-transparent.png"
-            alt="ASSelf Nepal - Premium SUV Car Rental Kathmandu Banasthali" width="1600" height="1221" decoding="async"
+            alt="A.S. Mobility Nepal - Premium SUV Car Rental Kathmandu Banasthali" width="1600" height="1221" decoding="async"
             className="home-hero-car absolute bottom-0 right-0 z-[18] hidden w-[44%] max-w-[700px] [filter:drop-shadow(0_12px_28px_rgba(4,18,20,0.26))_drop-shadow(0_3px_8px_rgba(4,18,20,0.16))] transition duration-[380ms] hover:scale-[1.01] lg:block animate-floatCar"
           />
 
@@ -96,7 +96,7 @@ function HomeContent() {
                     <span className="text-[#E58C4E]">AS</span>Self - #1 Car Rental in Kathmandu Nepal
                   </h1>
                   <p className="mt-4 max-w-[790px] text-[14px] leading-[1.55] text-[#3E4448] opacity-0 translate-y-5 animate-fadeUp sm:text-[15px] lg:text-[16px] [animation-delay:90ms]">
-                    Nepal's premier self-drive car rental service. Rent cars, SUVs, luxury vehicles in Kathmandu, Pokhara, Chitwan with ASSelf. 
+                    Nepal's premier self-drive car rental service. Rent cars, SUVs, luxury vehicles in Kathmandu, Pokhara, Chitwan with A.S. Mobility. 
                     Drive yourself - no driver needed! Best prices, instant booking, and reliable vehicles for every journey.
                   </p>
                 </div>
@@ -352,7 +352,7 @@ function HomeContent() {
               </div>
               
               <div>
-                <h3 className="text-[#1f5b57] dark:text-[#5bbfb5] font-bold text-[18px] mb-3">Why Choose ASSelf?</h3>
+                <h3 className="text-[#1f5b57] dark:text-[#5bbfb5] font-bold text-[18px] mb-3">Why Choose A.S. Mobility?</h3>
                 <ul className="space-y-2 text-[14px] text-[#6C7074] dark:text-slate-400">
                   <li className="flex items-start gap-2">
                     <span className="text-[#1f5b57] font-bold">✓</span>
