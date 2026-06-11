@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useToast } from '@/components/Toast';
 import { jsPDF } from 'jspdf';
@@ -53,8 +53,14 @@ export default function AdminSettings() {
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [activeTab, setActiveTab] = useState<'company' | 'terms'>('company');
+  const [activeTab, setActiveTab] = useState<'company' | 'terms' | 'qrcode'>('company');
   const [termsText, setTermsText] = useState('');
+  
+  // QR Code state
+  const [qrCodeUrl, setQrCodeUrl] = useState<string | null>(null);
+  const [qrCodeUploading, setQrCodeUploading] = useState(false);
+  const [qrCodeDeleting, setQrCodeDeleting] = useState(false);
+  const qrInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     fetchSettings();
@@ -92,6 +98,11 @@ export default function AdminSettings() {
         }
 
         setSettings(loadedSettings);
+        
+        // Load QR code URL
+        if (settingsMap.payment_qr_code_url) {
+          setQrCodeUrl(settingsMap.payment_qr_code_url);
+        }
 
         // Load terms
         if (settingsMap.terms_conditions) {
@@ -158,77 +169,157 @@ export default function AdminSettings() {
     try {
       const termsArray = parseTermsFromText(termsText);
       
-      console.log('Saving terms array:', termsArray.length, 'items');
+      console.log('Saving settings...');
+      console.log('Address:', settings.address);
+      console.log('Terms count:', termsArray.length);
       
-      // Save to app_settings one by one
+      // Save to app_settings using upsert (simpler and more reliable)
       const settingsToSave = [
-        { key: 'company_name', value: settings.company_name },
-        { key: 'company_tagline', value: settings.tagline },
-        { key: 'company_address', value: settings.address },
-        { key: 'company_website', value: settings.website },
-        { key: 'company_email', value: settings.email },
-        { key: 'company_phone', value: settings.phone },
-        { key: 'terms_conditions', value: JSON.stringify(termsArray) },
+        { key: 'company_name', value: settings.company_name, type: 'text', description: 'Company name' },
+        { key: 'company_tagline', value: settings.tagline, type: 'text', description: 'Company tagline' },
+        { key: 'company_address', value: settings.address, type: 'text', description: 'Company address' },
+        { key: 'company_website', value: settings.website, type: 'text', description: 'Company website' },
+        { key: 'company_email', value: settings.email, type: 'text', description: 'Contact email' },
+        { key: 'company_phone', value: settings.phone, type: 'text', description: 'Contact phone' },
+        { key: 'terms_conditions', value: JSON.stringify(termsArray), type: 'json', description: 'Terms and Conditions' },
       ];
 
-      let hasErrors = false;
+      let successCount = 0;
       let errorMessages: string[] = [];
       
       for (const s of settingsToSave) {
-        // First try to check if key exists
-        const { data: existing, error: selectError } = await supabase
+        const { error } = await supabase
           .from('app_settings')
-          .select('id')
-          .eq('key', s.key)
-          .maybeSingle();
+          .upsert(
+            { 
+              key: s.key, 
+              value: s.value, 
+              type: s.type,
+              description: s.description,
+              updated_at: new Date().toISOString() 
+            },
+            { onConflict: 'key' }
+          );
         
-        if (selectError) {
-          console.error(`Error checking ${s.key}:`, selectError);
-          errorMessages.push(`Check ${s.key}: ${selectError.message}`);
-          hasErrors = true;
-          continue;
-        }
-        
-        if (existing) {
-          // Update existing
-          const { error } = await supabase
-            .from('app_settings')
-            .update({ value: s.value, updated_at: new Date().toISOString() })
-            .eq('key', s.key);
-          
-          if (error) {
-            console.error(`Error updating ${s.key}:`, error);
-            errorMessages.push(`Update ${s.key}: ${error.message}`);
-            hasErrors = true;
-          } else {
-            console.log(`Updated ${s.key}`);
-          }
+        if (error) {
+          console.error(`Error saving ${s.key}:`, error);
+          errorMessages.push(`${s.key}: ${error.message}`);
         } else {
-          // Insert new
-          const { error } = await supabase
-            .from('app_settings')
-            .insert({ key: s.key, value: s.value, updated_at: new Date().toISOString() });
-          
-          if (error) {
-            console.error(`Error inserting ${s.key}:`, error);
-            errorMessages.push(`Insert ${s.key}: ${error.message}`);
-            hasErrors = true;
-          } else {
-            console.log(`Inserted ${s.key}`);
-          }
+          console.log(`Saved ${s.key}:`, s.value.substring(0, 50));
+          successCount++;
         }
       }
 
-      if (hasErrors) {
-        toast.error('Save failed: ' + errorMessages[0]);
+      if (errorMessages.length > 0) {
+        toast.error(`Save failed for ${errorMessages.length} settings. Check console for details.`);
+        console.error('Errors:', errorMessages);
       } else {
-        toast.success('Settings saved successfully!');
+        toast.success(`All ${successCount} settings saved successfully!`);
       }
     } catch (err: any) {
       console.error('Save error:', err);
       toast.error('Failed to save: ' + err.message);
     } finally {
       setSaving(false);
+    }
+  };
+
+  // Upload QR Code to Supabase Storage
+  const handleQrCodeUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    // Validate file type
+    if (!['image/png', 'image/jpeg', 'image/jpg'].includes(file.type)) {
+      toast.error('Please upload a PNG or JPG image');
+      return;
+    }
+
+    // Validate file size (max 2MB)
+    if (file.size > 2 * 1024 * 1024) {
+      toast.error('Image must be less than 2MB');
+      return;
+    }
+
+    setQrCodeUploading(true);
+    try {
+      // Generate unique filename
+      const fileExt = file.name.split('.').pop();
+      const fileName = `payment-qr-code.${fileExt}`;
+      const filePath = `qr-codes/${fileName}`;
+
+      // Delete old QR code if exists
+      await supabase.storage.from('company-assets').remove([filePath]);
+
+      // Upload new QR code
+      const { error: uploadError } = await supabase.storage
+        .from('company-assets')
+        .upload(filePath, file, { upsert: true });
+
+      if (uploadError) {
+        // Try creating bucket if it doesn't exist
+        if (uploadError.message.includes('Bucket not found')) {
+          toast.error('Storage bucket not found. Please run the setup SQL.');
+          throw uploadError;
+        }
+        throw uploadError;
+      }
+
+      // Get public URL
+      const { data: { publicUrl } } = supabase.storage
+        .from('company-assets')
+        .getPublicUrl(filePath);
+
+      // Add cache buster to URL
+      const urlWithCacheBuster = `${publicUrl}?t=${Date.now()}`;
+
+      // Save URL to app_settings
+      const { error: saveError } = await supabase
+        .from('app_settings')
+        .upsert({
+          key: 'payment_qr_code_url',
+          value: urlWithCacheBuster,
+          type: 'text',
+          description: 'Payment QR Code image URL',
+          updated_at: new Date().toISOString()
+        }, { onConflict: 'key' });
+
+      if (saveError) throw saveError;
+
+      setQrCodeUrl(urlWithCacheBuster);
+      toast.success('QR Code uploaded successfully!');
+    } catch (err: any) {
+      console.error('QR upload error:', err);
+      toast.error('Failed to upload QR Code: ' + err.message);
+    } finally {
+      setQrCodeUploading(false);
+      // Reset file input
+      if (qrInputRef.current) qrInputRef.current.value = '';
+    }
+  };
+
+  // Delete QR Code
+  const handleQrCodeDelete = async () => {
+    if (!confirm('Are you sure you want to remove the QR Code?')) return;
+
+    setQrCodeDeleting(true);
+    try {
+      // Delete from storage
+      await supabase.storage.from('company-assets').remove(['qr-codes/payment-qr-code.png', 'qr-codes/payment-qr-code.jpg', 'qr-codes/payment-qr-code.jpeg']);
+
+      // Remove from app_settings
+      await supabase
+        .from('app_settings')
+        .delete()
+        .eq('key', 'payment_qr_code_url');
+
+      setQrCodeUrl(null);
+      toast.success('QR Code removed successfully!');
+    } catch (err: any) {
+      console.error('QR delete error:', err);
+      toast.error('Failed to remove QR Code: ' + err.message);
+    } finally {
+      setQrCodeDeleting(false);
     }
   };
 
@@ -310,7 +401,7 @@ export default function AdminSettings() {
       </header>
 
       {/* Tabs */}
-      <div className="flex gap-2">
+      <div className="flex gap-2 flex-wrap">
         <button
           onClick={() => setActiveTab('company')}
           className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${activeTab === 'company' ? 'bg-[#1f7668] text-white' : 'border border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/5'}`}
@@ -324,6 +415,13 @@ export default function AdminSettings() {
         >
           <span className="material-symbols-outlined text-[16px] align-middle mr-1">gavel</span>
           Terms & Conditions
+        </button>
+        <button
+          onClick={() => setActiveTab('qrcode')}
+          className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${activeTab === 'qrcode' ? 'bg-[#1f7668] text-white' : 'border border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/5'}`}
+        >
+          <span className="material-symbols-outlined text-[16px] align-middle mr-1">qr_code_2</span>
+          Payment QR Code
         </button>
       </div>
 
@@ -484,6 +582,113 @@ No illegal activities, off-road driving, or racing allowed.
                 <p key={idx} className="leading-tight">{idx + 1}. {term}</p>
               ))}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Payment QR Code Tab */}
+      {activeTab === 'qrcode' && (
+        <div className={`${panel} p-6`}>
+          <h3 className="text-lg font-bold mb-6 flex items-center gap-2">
+            <span className="material-symbols-outlined text-[#1f7668]">qr_code_2</span>
+            Payment QR Code
+          </h3>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mb-6">
+            Upload your payment QR code (e.g., eSewa, Khalti, Bank QR) to display on invoices for easy payment.
+          </p>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {/* Current QR Code */}
+            <div className={`${panel} p-4`}>
+              <p className="text-xs font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400 mb-3">
+                Current QR Code
+              </p>
+              {qrCodeUrl ? (
+                <div className="space-y-4">
+                  <div className="relative bg-white rounded-xl p-4 border border-slate-200 dark:border-white/10 flex items-center justify-center">
+                    <img
+                      src={qrCodeUrl}
+                      alt="Payment QR Code"
+                      className="max-w-[200px] max-h-[200px] object-contain"
+                      onError={(e) => {
+                        (e.target as HTMLImageElement).style.display = 'none';
+                        toast.error('Failed to load QR image');
+                      }}
+                    />
+                  </div>
+                  <button
+                    onClick={handleQrCodeDelete}
+                    disabled={qrCodeDeleting}
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-rose-100 hover:bg-rose-200 dark:bg-rose-500/20 dark:hover:bg-rose-500/30 px-4 py-2.5 text-sm font-semibold text-rose-700 dark:text-rose-300 transition disabled:opacity-50"
+                  >
+                    <span className="material-symbols-outlined text-[18px]">delete</span>
+                    {qrCodeDeleting ? 'Removing...' : 'Remove QR Code'}
+                  </button>
+                </div>
+              ) : (
+                <div className="flex flex-col items-center justify-center py-10 text-slate-400 dark:text-slate-500">
+                  <span className="material-symbols-outlined text-[48px] mb-2">qr_code_2</span>
+                  <p className="text-sm">No QR code uploaded</p>
+                  <p className="text-xs">Customers will see a fallback message</p>
+                </div>
+              )}
+            </div>
+
+            {/* Upload New QR Code */}
+            <div className={`${panel} p-4`}>
+              <p className="text-xs font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400 mb-3">
+                Upload New QR Code
+              </p>
+              <label
+                className={`flex flex-col items-center justify-center h-[200px] border-2 border-dashed rounded-xl cursor-pointer transition ${
+                  qrCodeUploading 
+                    ? 'border-slate-300 bg-slate-50' 
+                    : 'border-[#1f7668]/30 hover:border-[#1f7668] hover:bg-[#1f7668]/5'
+                }`}
+              >
+                <input
+                  ref={qrInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/jpg"
+                  onChange={handleQrCodeUpload}
+                  disabled={qrCodeUploading}
+                  className="hidden"
+                />
+                {qrCodeUploading ? (
+                  <>
+                    <div className="h-8 w-8 border-[3px] border-[#1f7668] border-t-transparent rounded-full animate-spin mb-2" />
+                    <p className="text-sm font-medium text-slate-600">Uploading...</p>
+                  </>
+                ) : (
+                  <>
+                    <span className="material-symbols-outlined text-[36px] text-[#1f7668]/60 mb-2">cloud_upload</span>
+                    <p className="text-sm font-medium text-slate-600 dark:text-slate-300">Click to select QR image</p>
+                    <p className="text-xs text-slate-400 mt-1">PNG, JPG, JPEG (max 2MB)</p>
+                  </>
+                )}
+              </label>
+              <button
+                onClick={() => qrInputRef.current?.click()}
+                disabled={qrCodeUploading}
+                className="mt-4 w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#1f7668] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#185f54] disabled:opacity-50"
+              >
+                <span className="material-symbols-outlined text-[18px]">upload</span>
+                {qrCodeUploading ? 'Uploading...' : 'Upload QR Code'}
+              </button>
+            </div>
+          </div>
+
+          <div className="mt-6 p-4 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20">
+            <h4 className="text-sm font-bold text-amber-800 dark:text-amber-300 mb-2 flex items-center gap-2">
+              <span className="material-symbols-outlined text-[18px]">tips_and_updates</span>
+              Tips for QR Code
+            </h4>
+            <ul className="text-sm text-amber-700 dark:text-amber-400 space-y-1">
+              <li>• Use a high-resolution QR image for best scanning</li>
+              <li>• Make sure the QR code is clear and not blurry</li>
+              <li>• Test the QR code works before uploading</li>
+              <li>• Square images work best (e.g., 300x300px)</li>
+            </ul>
           </div>
         </div>
       )}
