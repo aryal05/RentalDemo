@@ -773,6 +773,343 @@ export default function InspectionHistory() {
     }
   };
 
+  // Download Before Trip Condition Report PDF
+  const downloadBeforeTripReport = async (inspection: any) => {
+    if (!inspection) return;
+
+    // Fetch dynamic company settings
+    let companyName = 'A.S. MOBILITY PVT. LTD.';
+    let companyTagline = 'DRIVE | RENT | TRUST';
+    let companyAddress = 'Banasthali, Kathmandu-15, Nepal';
+    let companyPhone = '+977 970-452-0781';
+    let companyEmail = 'info@asselfdrive.com';
+    let companyWebsite = 'www.asselfdrive.com';
+    try {
+      const { data: settings } = await supabase.from('app_settings').select('*').in('key', ['company_name', 'company_tagline', 'company_address', 'company_phone', 'company_email', 'company_website']);
+      if (settings) {
+        settings.forEach((s: any) => {
+          if (s.key === 'company_name' && s.value) companyName = s.value;
+          if (s.key === 'company_tagline' && s.value) companyTagline = s.value;
+          if (s.key === 'company_address' && s.value) companyAddress = s.value;
+          if (s.key === 'company_phone' && s.value) companyPhone = s.value;
+          if (s.key === 'company_email' && s.value) companyEmail = s.value;
+          if (s.key === 'company_website' && s.value) companyWebsite = s.value;
+        });
+      }
+    } catch {}
+
+    // Fetch customer and booking details
+    let customerName = '';
+    let customerPhone = '';
+    let customerEmail = '';
+    let bookingCode = '';
+    let pickupDate = '';
+    let returnDate = '';
+    
+    if (inspection.booking_id) {
+      try {
+        const { data: booking } = await supabase
+          .from('bookings')
+          .select('customer_name, customer_phone, customer_email, booking_id, pickup_date, return_date')
+          .eq('id', inspection.booking_id)
+          .maybeSingle();
+        if (booking) {
+          customerName = booking.customer_name || '';
+          customerPhone = booking.customer_phone || '';
+          customerEmail = booking.customer_email || '';
+          bookingCode = booking.booking_id || '';
+          pickupDate = booking.pickup_date ? new Date(booking.pickup_date).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : '';
+          returnDate = booking.return_date ? new Date(booking.return_date).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : '';
+        }
+      } catch (err) {
+        console.log('Could not fetch booking details:', err);
+      }
+    }
+
+    const vehicleName = getVehicleName(inspection.vehicle_id);
+    const vehicleNumber = getVehicleNumber(inspection.vehicle_id);
+    const items = inspection.inspection_items || [];
+    const inspectionDate = new Date(inspection.created_at).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+    // Generate PDF with A4 dimensions
+    const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+    const pw = 210;
+    const ph = 297;
+    const m = 15;
+    let y = 15;
+
+    // === HEADER WITH DYNAMIC COMPANY INFO ===
+    doc.setFontSize(18);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(31, 118, 104);
+    doc.text(companyName, pw / 2, y, { align: 'center' });
+    y += 6;
+    
+    doc.setFontSize(9);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(31, 118, 104);
+    doc.text(companyTagline, pw / 2, y, { align: 'center' });
+    y += 5;
+    
+    doc.setFontSize(8);
+    doc.setTextColor(100);
+    doc.text(companyAddress, pw / 2, y, { align: 'center' });
+    y += 4;
+    doc.text(`Phone: ${companyPhone} | Email: ${companyEmail}`, pw / 2, y, { align: 'center' });
+    y += 4;
+    doc.text(`Website: ${companyWebsite}`, pw / 2, y, { align: 'center' });
+    y += 6;
+
+    // Divider line
+    doc.setDrawColor(31, 118, 104);
+    doc.setLineWidth(0.8);
+    doc.line(m, y, pw - m, y);
+    y += 10;
+
+    // === TITLE ===
+    doc.setFontSize(14);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(30, 30, 30);
+    doc.text('VEHICLE CONDITION REPORT', pw / 2, y, { align: 'center' });
+    y += 6;
+    
+    doc.setFontSize(10);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(31, 118, 104);
+    doc.text('( Before Trip Inspection )', pw / 2, y, { align: 'center' });
+    y += 10;
+
+    // === RENTAL DETAILS BOX ===
+    doc.setFillColor(248, 250, 252);
+    doc.roundedRect(m, y, pw - m * 2, 35, 3, 3, 'F');
+    doc.setDrawColor(226, 232, 240);
+    doc.setLineWidth(0.3);
+    doc.roundedRect(m, y, pw - m * 2, 35, 3, 3, 'S');
+
+    const leftCol = m + 5;
+    const rightCol = pw / 2 + 5;
+    let boxY = y + 7;
+
+    doc.setFontSize(8);
+    doc.setTextColor(100);
+    doc.text('Booking Reference:', leftCol, boxY);
+    doc.setTextColor(30);
+    doc.setFont('helvetica', 'bold');
+    doc.text(bookingCode || 'N/A', leftCol + 35, boxY);
+    
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(100);
+    doc.text('Inspection Date:', rightCol, boxY);
+    doc.setTextColor(30);
+    doc.setFont('helvetica', 'bold');
+    doc.text(inspectionDate, rightCol + 32, boxY);
+    
+    boxY += 7;
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(100);
+    doc.text('Customer Name:', leftCol, boxY);
+    doc.setTextColor(30);
+    doc.setFont('helvetica', 'bold');
+    doc.text(customerName || 'N/A', leftCol + 35, boxY);
+    
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(100);
+    doc.text('Phone:', rightCol, boxY);
+    doc.setTextColor(30);
+    doc.setFont('helvetica', 'bold');
+    doc.text(customerPhone || 'N/A', rightCol + 32, boxY);
+
+    boxY += 7;
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(100);
+    doc.text('Vehicle:', leftCol, boxY);
+    doc.setTextColor(30);
+    doc.setFont('helvetica', 'bold');
+    doc.text(vehicleName, leftCol + 35, boxY);
+    
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(100);
+    doc.text('Plate No:', rightCol, boxY);
+    doc.setTextColor(30);
+    doc.setFont('helvetica', 'bold');
+    doc.text(vehicleNumber || 'N/A', rightCol + 32, boxY);
+
+    boxY += 7;
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(100);
+    doc.text('Rental Period:', leftCol, boxY);
+    doc.setTextColor(30);
+    doc.setFont('helvetica', 'bold');
+    doc.text(`${pickupDate || 'N/A'} - ${returnDate || 'N/A'}`, leftCol + 35, boxY);
+
+    y += 42;
+
+    // === VEHICLE CONDITION TABLE ===
+    doc.setFontSize(10);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(30);
+    doc.text('Vehicle Parts Condition', m, y);
+    y += 6;
+
+    // Table header
+    doc.setFillColor(31, 118, 104);
+    doc.rect(m, y, pw - m * 2, 8, 'F');
+    doc.setFontSize(8);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(255);
+    doc.text('S.N', m + 4, y + 5.5);
+    doc.text('Part / Component', m + 16, y + 5.5);
+    doc.text('Condition', m + 85, y + 5.5);
+    doc.text('Remarks', m + 120, y + 5.5);
+    y += 10;
+
+    // Table rows
+    doc.setFont('helvetica', 'normal');
+    items.forEach((item: any, idx: number) => {
+      if (y > ph - 60) {
+        doc.addPage();
+        y = 25;
+      }
+
+      const rowH = 7;
+      const isEven = idx % 2 === 0;
+      if (isEven) {
+        doc.setFillColor(249, 250, 251);
+        doc.rect(m, y - 1, pw - m * 2, rowH, 'F');
+      }
+
+      doc.setFontSize(8);
+      doc.setTextColor(60);
+      doc.text(`${idx + 1}`, m + 4, y + 4);
+      doc.text(item.part_name || 'Unknown', m + 16, y + 4);
+      
+      // Condition with color coding
+      const condition = item.condition || 'good';
+      if (condition === 'good') {
+        doc.setTextColor(16, 185, 129);
+      } else if (condition === 'minor_damage') {
+        doc.setTextColor(245, 158, 11);
+      } else if (condition === 'major_damage') {
+        doc.setTextColor(239, 68, 68);
+      } else {
+        doc.setTextColor(107, 114, 128);
+      }
+      doc.setFont('helvetica', 'bold');
+      doc.text(conditionLabel(condition), m + 85, y + 4);
+      
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(100);
+      const desc = (item.damage_description || '-').slice(0, 40);
+      doc.text(desc, m + 120, y + 4);
+
+      y += rowH;
+    });
+
+    // Table bottom border
+    doc.setDrawColor(226, 232, 240);
+    doc.setLineWidth(0.3);
+    doc.line(m, y, pw - m, y);
+    y += 10;
+
+    // === OVERALL CONDITION SUMMARY ===
+    const goodCount = items.filter((i: any) => i.condition === 'good').length;
+    const minorCount = items.filter((i: any) => i.condition === 'minor_damage').length;
+    const majorCount = items.filter((i: any) => i.condition === 'major_damage').length;
+    const missingCount = items.filter((i: any) => i.condition === 'missing').length;
+
+    doc.setFillColor(248, 250, 252);
+    doc.roundedRect(m, y, pw - m * 2, 18, 2, 2, 'F');
+    
+    doc.setFontSize(8);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(30);
+    doc.text('Summary:', m + 5, y + 7);
+    
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(16, 185, 129);
+    doc.text(`Good: ${goodCount}`, m + 30, y + 7);
+    doc.setTextColor(245, 158, 11);
+    doc.text(`Minor Issues: ${minorCount}`, m + 55, y + 7);
+    doc.setTextColor(239, 68, 68);
+    doc.text(`Major Issues: ${majorCount}`, m + 90, y + 7);
+    doc.setTextColor(107, 114, 128);
+    doc.text(`Missing: ${missingCount}`, m + 125, y + 7);
+
+    doc.setTextColor(30);
+    doc.setFont('helvetica', 'bold');
+    doc.text(`Overall Status: ${inspection.overall_condition === 'good' ? 'VEHICLE IN GOOD CONDITION' : 'ISSUES NOTED'}`, m + 5, y + 13);
+
+    y += 25;
+
+    // === NOTES SECTION ===
+    if (inspection.notes) {
+      doc.setFontSize(9);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(30);
+      doc.text('Additional Notes:', m, y);
+      y += 5;
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(80);
+      doc.setFontSize(8);
+      const noteLines = doc.splitTextToSize(inspection.notes, pw - m * 2);
+      doc.text(noteLines, m, y);
+      y += noteLines.length * 4 + 8;
+    }
+
+    // === SIGNATURE SECTION ===
+    if (y > ph - 55) {
+      doc.addPage();
+      y = 25;
+    }
+
+    y = Math.max(y, ph - 55);
+    
+    doc.setDrawColor(200);
+    doc.setLineWidth(0.2);
+    doc.line(m, y, pw - m, y);
+    y += 8;
+
+    // Two signature boxes
+    const sigBoxW = (pw - m * 2 - 20) / 2;
+    
+    // Customer Signature
+    doc.setFontSize(8);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(100);
+    doc.text("Customer's Signature", m, y);
+    doc.setDrawColor(180);
+    doc.line(m, y + 18, m + sigBoxW, y + 18);
+    doc.setFontSize(7);
+    doc.text('Name: ________________________________', m, y + 25);
+    doc.text('Date: _________________________________', m, y + 31);
+
+    // Company Authorization
+    doc.setFontSize(8);
+    doc.setTextColor(100);
+    doc.text(`Authorized by ${companyName}`, pw - m - sigBoxW, y);
+    doc.line(pw - m - sigBoxW, y + 18, pw - m, y + 18);
+    doc.setFontSize(7);
+    doc.text('Name: ________________________________', pw - m - sigBoxW, y + 25);
+    doc.text('Date: _________________________________', pw - m - sigBoxW, y + 31);
+
+    y += 40;
+
+    // === FOOTER ===
+    doc.setFontSize(7);
+    doc.setTextColor(150);
+    doc.text('This document certifies the vehicle condition at the time of handover.', pw / 2, y, { align: 'center' });
+    y += 4;
+    doc.text('Both parties acknowledge the recorded condition above.', pw / 2, y, { align: 'center' });
+    y += 6;
+    doc.setTextColor(31, 118, 104);
+    doc.setFont('helvetica', 'bold');
+    doc.text(`${companyName} - Your Trusted Self-Drive Partner`, pw / 2, y, { align: 'center' });
+
+    // Save PDF
+    doc.save(`Before-Trip-Report-${bookingCode || vehicleNumber || 'vehicle'}.pdf`);
+    toast.success('Before Trip Condition Report downloaded!');
+  };
+
   if (selectedInspection) {
     const insp = selectedInspection;
     const { before: beforeInsp, after: afterInsp } = getBothInspections(insp);
@@ -938,10 +1275,25 @@ export default function InspectionHistory() {
           )}
 
           {damagedParts.length > 0 && (
-            <div className="mt-4">
+            <div className="mt-4 flex flex-wrap gap-2">
+              {beforeInsp && (
+                <button onClick={() => downloadBeforeTripReport(beforeInsp)} className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700">
+                  <span className="material-symbols-outlined text-[16px]">description</span>
+                  Before Trip Report
+                </button>
+              )}
               <button onClick={() => generateCombinedDamageInvoice(beforeInsp, afterInsp)} className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3 py-2 text-xs font-semibold text-white hover:bg-rose-700">
                 <span className="material-symbols-outlined text-[16px]">receipt_long</span>
                 {hasBothInspections ? 'Combined Invoice' : 'Generate Invoice'}
+              </button>
+            </div>
+          )}
+
+          {damagedParts.length === 0 && beforeInsp && (
+            <div className="mt-4">
+              <button onClick={() => downloadBeforeTripReport(beforeInsp)} className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700">
+                <span className="material-symbols-outlined text-[16px]">description</span>
+                Before Trip Report
               </button>
             </div>
           )}

@@ -426,13 +426,20 @@ export default function Invoice({ booking: initialBooking, onSave }: InvoiceProp
         </button>
       </div>
 
-      {/* Invoice container - A4 sized (794x1123px at 96dpi) for consistent PDF output */}
+      {/* Invoice container - A4 sized (210mm x 297mm = 794px x 1123px at 96 DPI) */}
       <div
         ref={printRef}
-        className="max-w-[794px] mx-auto bg-white p-5 shadow-lg print:shadow-none print:p-4 print:max-w-none overflow-hidden print-invoice-container flex flex-col"
-        style={{ fontFamily: '"Inter", "Segoe UI", system-ui, sans-serif', colorScheme: 'light', minHeight: '1123px' }}
+        className="mx-auto bg-white shadow-lg print:shadow-none print:max-w-none overflow-hidden print-invoice-container flex flex-col"
+        style={{ 
+          fontFamily: '"Inter", "Segoe UI", system-ui, sans-serif', 
+          colorScheme: 'light', 
+          width: '794px',
+          minHeight: '1123px',
+          maxHeight: '1123px',
+          padding: '20px 24px'
+        }}
       >
-        <div className="flex justify-between items-center text-[10px] text-gray-500 mb-3 border-b border-gray-200 pb-2 gap-2">
+        <div className="flex justify-between items-center text-[9px] text-gray-500 mb-2 border-b border-gray-200 pb-1 gap-2">
           <div className="flex gap-4">
             <span>{COMPANY.website}</span>
             <span>{COMPANY.email}</span>
@@ -440,170 +447,170 @@ export default function Invoice({ booking: initialBooking, onSave }: InvoiceProp
           </div>
         </div>
 
-        <div className="flex justify-between items-start mb-4 gap-2">
-          <div className="flex items-start gap-3">
-            <InvoiceLogo className="w-14 h-14" />
+        <div className="flex justify-between items-start mb-3 gap-2">
+          <div className="flex items-start gap-2">
+            <InvoiceLogo className="w-12 h-12" />
             <div>
-              <h1 className="text-xl font-black uppercase tracking-tight text-gray-900">{COMPANY.name}</h1>
-              <p className="text-[10px] font-semibold text-[#1f7668] tracking-wider">{COMPANY.tagline}</p>
-              <p className="text-[11px] text-gray-600">{COMPANY.address}</p>
+              <h1 className="text-lg font-black uppercase tracking-tight text-gray-900">{COMPANY.name}</h1>
+              <p className="text-[9px] font-semibold text-[#1f7668] tracking-wider">{COMPANY.tagline}</p>
+              <p className="text-[10px] text-gray-600">{COMPANY.address}</p>
             </div>
           </div>
 
           <div className="text-right">
-            <p className="text-[9px] uppercase tracking-widest font-bold text-gray-500 mb-1">CAR RENTAL INVOICE</p>
-            <h2 className="text-2xl font-black text-gray-900">{booking.invoiceNumber}</h2>
-            <div className="mt-1 text-[10px]">
+            <p className="text-[8px] uppercase tracking-widest font-bold text-gray-500 mb-1">CAR RENTAL INVOICE</p>
+            <h2 className="text-xl font-black text-gray-900">{booking.invoiceNumber}</h2>
+            <div className="mt-1 text-[9px]">
               <p><span className="text-gray-500">Booking Ref:</span> <span className="font-semibold">{booking.bookingRef}</span></p>
               <p><span className="text-gray-500">Issue Date:</span> <span className="font-semibold">{booking.issueDate}</span></p>
             </div>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-0 mb-4">
-          <div className="border border-black p-3">
-            <div className="text-[10px] uppercase tracking-widest font-bold bg-gray-100 px-2 py-1 -mx-3 -mt-3 mb-2">
+        <div className="grid grid-cols-2 gap-0 mb-3">
+          <div className="border border-black p-2">
+            <div className="text-[9px] uppercase tracking-widest font-bold bg-gray-100 px-2 py-0.5 -mx-2 -mt-2 mb-1">
               Customer
             </div>
-            <div className="space-y-1 text-[11px]">
-              <p><span className="text-gray-500 w-14 inline-block">Name:</span> 
+            <div className="space-y-0.5 text-[10px]">
+              <p><span className="text-gray-500 w-12 inline-block">Name:</span> 
                 <EditableField value={booking.customer?.name} onChange={(v) => updateBooking('customer.name', v)} />
               </p>
-              <p><span className="text-gray-500 w-14 inline-block">Contact:</span> 
+              <p><span className="text-gray-500 w-12 inline-block">Contact:</span> 
                 <EditableField value={booking.customer?.contact} onChange={(v) => updateBooking('customer.contact', v)} />
               </p>
-              <p><span className="text-gray-500 w-14 inline-block">Address:</span> 
+              <p><span className="text-gray-500 w-12 inline-block">Address:</span> 
                 <EditableField value={booking.customer?.address} onChange={(v) => updateBooking('customer.address', v)} />
               </p>
-              <p><span className="text-gray-500 w-14 inline-block">DOB:</span> 
+              <p><span className="text-gray-500 w-12 inline-block">DOB:</span> 
                 <EditableField value={booking.customer?.dob} onChange={(v) => updateBooking('customer.dob', v)} />
               </p>
-              <p><span className="text-gray-500 w-14 inline-block">License:</span> 
+              <p><span className="text-gray-500 w-12 inline-block">License:</span> 
                 <EditableField value={booking.customer?.license} onChange={(v) => updateBooking('customer.license', v)} />
               </p>
             </div>
           </div>
 
-          <div className="border border-black border-l-0 p-3">
-            <div className="text-[10px] uppercase tracking-widest font-bold bg-gray-100 px-2 py-1 -mx-3 -mt-3 mb-2">
+          <div className="border border-black border-l-0 p-2">
+            <div className="text-[9px] uppercase tracking-widest font-bold bg-gray-100 px-2 py-0.5 -mx-2 -mt-2 mb-1">
               Vehicle Details
             </div>
-            <div className="space-y-1 text-[11px]">
-              <p><span className="text-gray-500 w-16 inline-block">Vehicle:</span> 
+            <div className="space-y-0.5 text-[10px]">
+              <p><span className="text-gray-500 w-14 inline-block">Vehicle:</span> 
                 <EditableField value={booking.vehicle?.name} onChange={(v) => updateBooking('vehicle.name', v)} />
               </p>
-              <p><span className="text-gray-500 w-16 inline-block">Plate No.:</span> 
+              <p><span className="text-gray-500 w-14 inline-block">Plate No.:</span> 
                 <EditableField value={booking.vehicle?.plateNo} onChange={(v) => updateBooking('vehicle.plateNo', v)} />
               </p>
-              <p><span className="text-gray-500 w-16 inline-block">Type:</span> 
+              <p><span className="text-gray-500 w-14 inline-block">Type:</span> 
                 <EditableField value={booking.vehicle?.type} onChange={(v) => updateBooking('vehicle.type', v)} />
               </p>
-              <p><span className="text-gray-500 w-16 inline-block">Color:</span> 
+              <p><span className="text-gray-500 w-14 inline-block">Color:</span> 
                 <EditableField value={booking.vehicle?.color} onChange={(v) => updateBooking('vehicle.color', v)} />
               </p>
-              <p><span className="text-gray-500 w-16 inline-block">Seat:</span> 
+              <p><span className="text-gray-500 w-14 inline-block">Seat:</span> 
                 <EditableField value={booking.vehicle?.seat} onChange={(v) => updateBooking('vehicle.seat', v)} />
               </p>
             </div>
           </div>
         </div>
 
-        <div className="border border-black p-3 mb-4 relative">
-          <div className="text-[10px] uppercase tracking-widest font-bold bg-gray-100 px-2 py-1 -mx-3 -mt-3 mb-2">
+        <div className="border border-black p-2 mb-3 relative">
+          <div className="text-[9px] uppercase tracking-widest font-bold bg-gray-100 px-2 py-0.5 -mx-2 -mt-2 mb-1">
             Booking Details
           </div>
-          <div className="grid grid-cols-2 gap-3 text-[11px] pr-24">
-            <div className="space-y-1">
-              <p><span className="text-gray-500 w-16 inline-block">Pickup:</span> 
+          <div className="grid grid-cols-2 gap-2 text-[10px] pr-20">
+            <div className="space-y-0.5">
+              <p><span className="text-gray-500 w-14 inline-block">Pickup:</span> 
                 <EditableField value={booking.booking?.pickup} onChange={(v) => updateBooking('booking.pickup', v)} />
               </p>
-              <p><span className="text-gray-500 w-16 inline-block">Drop-off:</span> 
+              <p><span className="text-gray-500 w-14 inline-block">Drop-off:</span> 
                 <EditableField value={booking.booking?.dropoff} onChange={(v) => updateBooking('booking.dropoff', v)} />
               </p>
-              <p><span className="text-gray-500 w-16 inline-block">Location:</span> 
+              <p><span className="text-gray-500 w-14 inline-block">Location:</span> 
                 <EditableField value={booking.booking?.location} onChange={(v) => updateBooking('booking.location', v)} />
               </p>
-              <p><span className="text-gray-500 w-16 inline-block">Purpose:</span> 
+              <p><span className="text-gray-500 w-14 inline-block">Purpose:</span> 
                 <EditableField value={booking.booking?.purpose} onChange={(v) => updateBooking('booking.purpose', v)} />
               </p>
             </div>
-            <div className="space-y-1">
-              <p><span className="text-gray-500 w-20 inline-block">Drive Type:</span> 
+            <div className="space-y-0.5">
+              <p><span className="text-gray-500 w-18 inline-block">Drive Type:</span> 
                 <EditableField value={booking.booking?.driveType} onChange={(v) => updateBooking('booking.driveType', v)} />
               </p>
-              <p><span className="text-gray-500 w-20 inline-block">Rental Type:</span> 
+              <p><span className="text-gray-500 w-18 inline-block">Rental Type:</span> 
                 <EditableField value={booking.booking?.rentalType} onChange={(v) => updateBooking('booking.rentalType', v)} />
               </p>
             </div>
           </div>
-          <div className="absolute right-3 top-1/2 -translate-y-1/2 text-center">
+          <div className="absolute right-2 top-1/2 -translate-y-1/2 text-center">
             <QRCodeSVG 
               value={`https://asselfdrive.com/bill/${booking.bookingRef || booking.invoiceNumber}`} 
-              size={60} 
+              size={50} 
               level="M" 
               className="mx-auto"
             />
-            <p className="text-[8px] text-gray-500 mt-1">SCAN TO VERIFY</p>
+            <p className="text-[7px] text-gray-500 mt-0.5">SCAN TO VERIFY</p>
           </div>
         </div>
 
-        <div className="border border-black mb-4 overflow-hidden">
-          <table className="w-full text-[11px]">
+        <div className="border border-black mb-3 overflow-hidden">
+          <table className="w-full text-[10px]">
             <thead>
               <tr className="bg-gray-100 border-b border-black">
-                <th className="text-left p-2 font-bold w-8">S.N</th>
-                <th className="text-left p-2 font-bold">Description</th>
-                <th className="text-center p-2 font-bold w-20">Qty</th>
-                <th className="text-right p-2 font-bold w-24">Rate</th>
-                <th className="text-right p-2 font-bold w-24">Amount</th>
-                {editMode && <th className="w-8"></th>}
+                <th className="text-left p-1.5 font-bold w-6">S.N</th>
+                <th className="text-left p-1.5 font-bold">Description</th>
+                <th className="text-center p-1.5 font-bold w-16">Qty</th>
+                <th className="text-right p-1.5 font-bold w-20">Rate</th>
+                <th className="text-right p-1.5 font-bold w-20">Amount</th>
+                {editMode && <th className="w-6"></th>}
               </tr>
             </thead>
             <tbody>
               {booking.lineItems?.map((item, idx) => (
                 <tr key={idx} className="border-t border-gray-300">
-                  <td className="p-2">{idx + 1}</td>
-                  <td className="p-2 break-words">
+                  <td className="p-1.5">{idx + 1}</td>
+                  <td className="p-1.5 break-words">
                     {editMode ? (
                       <input
                         type="text"
                         value={item.description}
                         onChange={(e) => updateLineItem(idx, 'description', e.target.value)}
-                        className="w-full border border-gray-400 px-1 rounded-none text-[11px]"
+                        className="w-full border border-gray-400 px-1 rounded-none text-[10px]"
                       />
                     ) : (
                       item.description
                     )}
                   </td>
-                  <td className="p-2 text-center">
+                  <td className="p-1.5 text-center">
                     {editMode ? (
                       <input
                         type="text"
                         value={item.qty}
                         onChange={(e) => updateLineItem(idx, 'qty', e.target.value)}
-                        className="w-full border border-gray-400 px-1 rounded-none text-[11px] text-center"
+                        className="w-full border border-gray-400 px-1 rounded-none text-[10px] text-center"
                       />
                     ) : (
                       item.qty
                     )}
                   </td>
-                  <td className="p-2 text-right">
+                  <td className="p-1.5 text-right">
                     {editMode ? (
                       <input
                         type="number"
                         value={item.rate}
                         onChange={(e) => updateLineItem(idx, 'rate', Number(e.target.value))}
-                        className="w-full border border-gray-400 px-1 rounded-none text-right text-[11px]"
+                        className="w-full border border-gray-400 px-1 rounded-none text-right text-[10px]"
                       />
                     ) : (
                       formatRs(item.rate)
                     )}
                   </td>
-                  <td className="p-2 text-right font-medium">{formatRs(calculateAmount(item.qty, item.rate))}</td>
+                  <td className="p-1.5 text-right font-medium">{formatRs(calculateAmount(item.qty, item.rate))}</td>
                   {editMode && (
-                    <td className="p-2">
+                    <td className="p-1.5">
                       <button onClick={() => removeLineItem(idx)} className="text-red-600 hover:text-red-800">
-                        <Trash2 size={14} />
+                        <Trash2 size={12} />
                       </button>
                     </td>
                   )}
@@ -614,26 +621,26 @@ export default function Invoice({ booking: initialBooking, onSave }: InvoiceProp
           {editMode && (
             <button
               onClick={addLineItem}
-              className="w-full py-2 border-t border-black bg-gray-50 hover:bg-gray-100 flex items-center justify-center gap-1 text-[11px] font-medium"
+              className="w-full py-1.5 border-t border-black bg-gray-50 hover:bg-gray-100 flex items-center justify-center gap-1 text-[10px] font-medium"
             >
-              <Plus size={14} /> Add Line Item
+              <Plus size={12} /> Add Line Item
             </button>
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-4 mb-4">
-          <div className="border border-black p-3">
-            <div className="text-[10px] uppercase tracking-widest font-bold bg-gray-100 px-2 py-1 -mx-3 -mt-3 mb-2">
+        <div className="grid grid-cols-2 gap-3 mb-3">
+          <div className="border border-black p-2">
+            <div className="text-[9px] uppercase tracking-widest font-bold bg-gray-100 px-2 py-0.5 -mx-2 -mt-2 mb-1">
               Payment
             </div>
-            <div className="space-y-1 text-[11px]">
+            <div className="space-y-0.5 text-[10px]">
               <div className="flex items-center gap-2">
-                <span className="text-gray-500 w-14">Status:</span>
+                <span className="text-gray-500 w-12">Status:</span>
                 {editMode ? (
                   <select
                     value={booking.payment?.status}
                     onChange={(e) => updateBooking('payment.status', e.target.value)}
-                    className="border border-gray-400 px-1 py-0.5 rounded-none text-[10px]"
+                    className="border border-gray-400 px-1 py-0.5 rounded-none text-[9px]"
                   >
                     <option value="Paid">Paid</option>
                     <option value="Unpaid">Unpaid</option>
@@ -643,24 +650,24 @@ export default function Invoice({ booking: initialBooking, onSave }: InvoiceProp
                   <StatusBadge status={booking.payment?.status} />
                 )}
               </div>
-              <p><span className="text-gray-500 w-14 inline-block">Method:</span> 
+              <p><span className="text-gray-500 w-12 inline-block">Method:</span> 
                 <EditableField value={booking.payment?.method} onChange={(v) => updateBooking('payment.method', v)} />
               </p>
-              <p><span className="text-gray-500 w-14 inline-block">Paid:</span> 
+              <p><span className="text-gray-500 w-12 inline-block">Paid:</span> 
                 <EditableField 
                   type="number" 
                   value={booking.payment?.paid} 
                   onChange={(v) => updateBooking('payment.paid', Number(v))} 
                 />
               </p>
-              <p><span className="text-gray-500 w-14 inline-block">Remarks:</span> 
+              <p><span className="text-gray-500 w-12 inline-block">Remarks:</span> 
                 <EditableField value={booking.payment?.remarks} onChange={(v) => updateBooking('payment.remarks', v)} />
               </p>
             </div>
           </div>
 
-          <div className="p-3">
-            <div className="space-y-1 text-[11px]">
+          <div className="p-2">
+            <div className="space-y-0.5 text-[10px]">
               <div className="flex justify-between">
                 <span className="text-gray-600">Subtotal</span>
                 <span className="font-medium">{formatRs(subtotal)}</span>
@@ -673,14 +680,14 @@ export default function Invoice({ booking: initialBooking, onSave }: InvoiceProp
                       type="number"
                       value={discount}
                       onChange={(e) => updateBooking('payment.discount', Number(e.target.value))}
-                      className="w-20 border border-gray-400 px-1 rounded-none text-right text-[10px]"
+                      className="w-16 border border-gray-400 px-1 rounded-none text-right text-[9px]"
                     />
                   ) : (
                     formatRs(discount)
                   )}
                 </span>
               </div>
-              <div className="flex justify-between text-[12px] font-bold pt-1 border-t border-gray-300">
+              <div className="flex justify-between text-[11px] font-bold pt-1 border-t border-gray-300">
                 <span>Grand Total</span>
                 <span>{formatRs(grandTotal)}</span>
               </div>
@@ -688,8 +695,8 @@ export default function Invoice({ booking: initialBooking, onSave }: InvoiceProp
           </div>
         </div>
 
-        <div className="border border-black p-3 mb-4">
-          <div className="text-[9px] uppercase tracking-widest font-bold bg-gray-100 px-2 py-1 -mx-3 -mt-3 mb-2">
+        <div className="border border-black p-3">
+          <div className="text-[10px] uppercase tracking-widest font-bold bg-gray-100 px-2 py-1 -mx-3 -mt-3 mb-3">
             Terms & Conditions
           </div>
           {editMode ? (
@@ -698,39 +705,39 @@ export default function Invoice({ booking: initialBooking, onSave }: InvoiceProp
                 value={editableTerms.join('\n')}
                 onChange={(e) => {
                   const text = e.target.value;
-                  // Split by newlines and filter empty lines
                   const lines = text.split('\n')
-                    .map(line => line.replace(/^\d+\.\s*/, '').trim()) // Remove existing numbers
-                    .filter(line => line.length > 0 || text.endsWith('\n')); // Keep structure while typing
+                    .map(line => line.replace(/^\d+\.\s*/, '').trim())
+                    .filter(line => line.length > 0 || text.endsWith('\n'));
                   setEditableTerms(lines.length > 0 ? lines : []);
                 }}
                 placeholder="Paste or type your terms here. Each line becomes a numbered point..."
-                className="w-full h-40 border border-gray-400 p-2 text-[10px] leading-relaxed rounded-none resize-none"
+                className="w-full h-40 border border-gray-400 p-2 text-[12px] leading-relaxed rounded-none resize-none"
               />
-              <p className="text-[8px] text-gray-500 mt-1">
+              <p className="text-[10px] text-gray-500 mt-1">
                 Each line = 1 term. Numbers are added automatically. • {editableTerms.filter(t => t.trim()).length} terms
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-[9px] leading-snug">
+            <div className="grid grid-cols-2 gap-x-8 gap-y-2 text-[11px] leading-normal">
               {(editableTerms.length > 0 ? editableTerms : TERMS).filter(t => t.trim()).map((term, idx) => (
-                <p key={idx}>{idx + 1}. {term}</p>
+                <p key={idx} className="text-gray-800"><span className="font-bold text-black">{idx + 1}.</span> {term}</p>
               ))}
             </div>
           )}
         </div>
 
-        {/* Signature section - positioned at bottom with flex-grow spacer */}
-        <div className="flex-grow"></div>
-        <div className="grid grid-cols-2 gap-8 mt-8 pt-8 items-end">
+        {/* Signature section */}
+        <div className="grid grid-cols-2 gap-12 pt-6 mt-4 border-t-2 border-gray-400">
           <div className="text-center">
-            <div className="border-b-2 border-black w-44 mx-auto mb-2"></div>
-            <p className="text-[11px] font-semibold">Received by (Customer)</p>
+            <div className="h-14"></div>
+            <div className="border-b-2 border-black w-48 mx-auto mb-2"></div>
+            <p className="text-[11px] font-bold">Received by (Customer)</p>
           </div>
 
           <div className="text-center">
-            <div className="border-b-2 border-black w-44 mx-auto mb-2"></div>
-            <p className="text-[11px] font-semibold">Authorized by {COMPANY.name}</p>
+            <div className="h-14"></div>
+            <div className="border-b-2 border-black w-48 mx-auto mb-2"></div>
+            <p className="text-[11px] font-bold">Authorized by {COMPANY.name}</p>
           </div>
         </div>
       </div>

@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useToast } from '@/components/Toast';
+import { jsPDF } from 'jspdf';
 
 const panel = 'rounded-2xl border border-[rgba(24,34,39,0.12)] bg-white/85 shadow-soft backdrop-blur-sm dark:border-white/10 dark:bg-white/5 dark:shadow-none';
 const inp = 'w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none transition focus:border-[#1f7668] focus:ring-2 focus:ring-[#1f7668]/20 dark:border-white/10 dark:bg-white/5 dark:text-white';
@@ -569,6 +570,297 @@ export default function VehicleInspection({ booking, inspectionType, onComplete,
     }, 0);
   }, [partConditions]);
 
+  // Download Before Trip Condition Report PDF - Full A4 Page Version
+  const downloadBeforeTripReport = async () => {
+    const vehicleName = booking?.vehicles?.name || booking?.vehicle_name || 'Vehicle';
+    const vehicleNumber = booking?.vehicles?.vehicle_number || booking?.vehicle_number || 'N/A';
+    const customerName = booking?.customer_name || booking?.user_profiles?.full_name || 'N/A';
+    const customerPhone = booking?.customer_phone || booking?.user_profiles?.phone || 'N/A';
+    const inspectionDate = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+
+    // Fetch booking details including the VB-xxxx booking_id
+    let bookingCode = 'N/A', pickupDate = '', returnDate = '';
+    try {
+      const { data } = await supabase.from('bookings').select('booking_id, pickup_date, return_date').eq('id', booking.id).maybeSingle();
+      if (data) {
+        bookingCode = data.booking_id || booking?.booking_id || 'N/A';
+        pickupDate = data.pickup_date ? new Date(data.pickup_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
+        returnDate = data.return_date ? new Date(data.return_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
+      }
+    } catch {}
+
+    // Fetch dynamic company settings
+    let companyName = 'A.S. MOBILITY PVT. LTD.';
+    let companyTagline = 'DRIVE | RENT | TRUST';
+    let companyAddress = 'Banasthali, Kathmandu';
+    let companyPhone = '+977 970-452-0781';
+    let companyEmail = 'info@asselfdrive.com';
+    try {
+      const { data: settings } = await supabase.from('app_settings').select('*').in('key', ['company_name', 'company_tagline', 'company_address', 'company_phone', 'company_email']);
+      if (settings) {
+        settings.forEach((s: any) => {
+          if (s.key === 'company_name' && s.value) companyName = s.value;
+          if (s.key === 'company_tagline' && s.value) companyTagline = s.value;
+          if (s.key === 'company_address' && s.value) companyAddress = s.value;
+          if (s.key === 'company_phone' && s.value) companyPhone = s.value;
+          if (s.key === 'company_email' && s.value) companyEmail = s.value;
+        });
+      }
+    } catch {}
+
+    // Condition label - use text instead of symbols for PDF compatibility
+    const condLabel = (c: string) => c === 'good' ? 'Good' : c === 'minor_damage' ? 'Minor' : c === 'major_damage' ? 'Major' : c === 'missing' ? 'Missing' : c;
+
+    // Create A4 document (210mm x 297mm)
+    const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+    const pw = 210; // A4 width in mm
+    const ph = 297; // A4 height in mm
+    const m = 12; // margin
+    let y = 15;
+
+    // === HEADER with dynamic company info ===
+    doc.setFontSize(16);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(31, 118, 104);
+    doc.text(companyName, pw / 2, y, { align: 'center' });
+    y += 6;
+    doc.setFontSize(9);
+    doc.setTextColor(100);
+    doc.text(companyTagline, pw / 2, y, { align: 'center' });
+    y += 4;
+    doc.setFontSize(8);
+    doc.text(`${companyAddress} | ${companyPhone} | ${companyEmail}`, pw / 2, y, { align: 'center' });
+    y += 5;
+    doc.setDrawColor(31, 118, 104);
+    doc.setLineWidth(0.6);
+    doc.line(m, y, pw - m, y);
+    y += 8;
+
+    // === TITLE ===
+    doc.setFontSize(13);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(30);
+    doc.text('BEFORE TRIP VEHICLE CONDITION REPORT', pw / 2, y, { align: 'center' });
+    y += 10;
+
+    // === RENTAL INFO BOX ===
+    doc.setFillColor(248, 250, 252);
+    doc.rect(m, y, pw - m * 2, 28, 'F');
+    doc.setDrawColor(200);
+    doc.setLineWidth(0.3);
+    doc.rect(m, y, pw - m * 2, 28, 'S');
+
+    const col1 = m + 4, col2 = m + 35, col3 = pw / 2 + 5, col4 = pw / 2 + 35;
+    let infoY = y + 6;
+    doc.setFontSize(8);
+
+    // Row 1
+    doc.setTextColor(100); doc.setFont('helvetica', 'normal'); doc.text('Booking ID:', col1, infoY);
+    doc.setTextColor(30); doc.setFont('helvetica', 'bold'); doc.text(bookingCode, col2, infoY);
+    doc.setFont('helvetica', 'normal'); doc.setTextColor(100); doc.text('Inspection Date:', col3, infoY);
+    doc.setTextColor(30); doc.setFont('helvetica', 'bold'); doc.text(inspectionDate, col4, infoY);
+
+    // Row 2
+    infoY += 7;
+    doc.setFont('helvetica', 'normal'); doc.setTextColor(100); doc.text('Customer:', col1, infoY);
+    doc.setTextColor(30); doc.setFont('helvetica', 'bold'); doc.text(customerName.slice(0, 30), col2, infoY);
+    doc.setFont('helvetica', 'normal'); doc.setTextColor(100); doc.text('Phone:', col3, infoY);
+    doc.setTextColor(30); doc.setFont('helvetica', 'bold'); doc.text(customerPhone, col4, infoY);
+
+    // Row 3
+    infoY += 7;
+    doc.setFont('helvetica', 'normal'); doc.setTextColor(100); doc.text('Vehicle:', col1, infoY);
+    doc.setTextColor(30); doc.setFont('helvetica', 'bold'); doc.text(`${vehicleName} (${vehicleNumber})`, col2, infoY);
+    doc.setFont('helvetica', 'normal'); doc.setTextColor(100); doc.text('Rental Period:', col3, infoY);
+    doc.setTextColor(30); doc.setFont('helvetica', 'bold'); doc.text(`${pickupDate || 'N/A'} to ${returnDate || 'N/A'}`, col4, infoY);
+
+    // Row 4
+    infoY += 7;
+    doc.setFont('helvetica', 'normal'); doc.setTextColor(100); doc.text('Fuel Level:', col1, infoY);
+    doc.setTextColor(30); doc.setFont('helvetica', 'bold'); doc.text((inspectionData.fuel_level || 'N/A').toUpperCase(), col2, infoY);
+    doc.setFont('helvetica', 'normal'); doc.setTextColor(100); doc.text('Odometer:', col3, infoY);
+    doc.setTextColor(30); doc.setFont('helvetica', 'bold'); doc.text(inspectionData.odometer_reading ? `${inspectionData.odometer_reading} km` : 'N/A', col4, infoY);
+
+    y += 34;
+
+    // === PARTS TABLE SECTION ===
+    doc.setFontSize(10);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(30);
+    doc.text('VEHICLE PARTS INSPECTION CHECKLIST', m, y);
+    y += 6;
+
+    // Group parts by category
+    const exteriorParts = parts.filter(p => p.part_category === 'exterior');
+    const interiorParts = parts.filter(p => p.part_category === 'interior');
+    const documentParts = parts.filter(p => p.part_category === 'documents');
+
+    // Calculate column positions for 3 columns - use full width
+    const colW = (pw - m * 2 - 6) / 3;
+    const tableStartY = y;
+    const rowH = 6; // Larger row height for better readability
+
+    // Helper function to draw parts in a column
+    const drawPartsColumn = (partsArray: typeof parts, startX: number, startY: number, title: string) => {
+      let cy = startY;
+      
+      // Category header
+      doc.setFillColor(31, 118, 104);
+      doc.rect(startX, cy, colW, 7, 'F');
+      doc.setFontSize(8);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(255);
+      doc.text(title.toUpperCase(), startX + 3, cy + 5);
+      cy += 8;
+
+      // Parts list
+      doc.setFontSize(8);
+      partsArray.forEach((part, idx) => {
+        const cond = partConditions[part.id] || { condition: 'good' };
+        const isGood = cond.condition === 'good';
+        
+        // Alternating row background
+        if (idx % 2 === 0) {
+          doc.setFillColor(245, 247, 250);
+          doc.rect(startX, cy, colW, rowH, 'F');
+        }
+        // Border
+        doc.setDrawColor(230);
+        doc.setLineWidth(0.1);
+        doc.rect(startX, cy, colW, rowH, 'S');
+
+        // Part name
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(50);
+        doc.text(part.part_name.slice(0, 16), startX + 2, cy + 4);
+
+        // Condition - use "Good" text instead of checkmark
+        if (isGood) {
+          doc.setTextColor(16, 150, 100);
+          doc.setFont('helvetica', 'bold');
+          doc.text('Good', startX + colW - 12, cy + 4);
+        } else {
+          if (cond.condition === 'minor_damage') doc.setTextColor(220, 140, 20);
+          else if (cond.condition === 'major_damage') doc.setTextColor(220, 50, 50);
+          else doc.setTextColor(100, 100, 100);
+          doc.setFont('helvetica', 'bold');
+          doc.text(condLabel(cond.condition), startX + colW - 14, cy + 4);
+        }
+
+        cy += rowH;
+      });
+
+      return cy;
+    };
+
+    // Draw 3 columns
+    const col1X = m;
+    const col2X = m + colW + 3;
+    const col3X = m + (colW + 3) * 2;
+
+    const endY1 = drawPartsColumn(exteriorParts, col1X, tableStartY, `Exterior (${exteriorParts.length})`);
+    const endY2 = drawPartsColumn(interiorParts, col2X, tableStartY, `Interior (${interiorParts.length})`);
+    const endY3 = drawPartsColumn(documentParts, col3X, tableStartY, `Documents (${documentParts.length})`);
+
+    y = Math.max(endY1, endY2, endY3) + 8;
+
+    // === SUMMARY BOX ===
+    const goodCount = Object.values(partConditions).filter(p => p.condition === 'good').length;
+    const issueCount = parts.length - goodCount;
+
+    doc.setFillColor(issueCount === 0 ? 235 : 255, issueCount === 0 ? 250 : 245, issueCount === 0 ? 240 : 235);
+    doc.roundedRect(m, y, pw - m * 2, 14, 2, 2, 'F');
+    doc.setDrawColor(issueCount === 0 ? 16 : 220, issueCount === 0 ? 160 : 80, issueCount === 0 ? 110 : 80);
+    doc.setLineWidth(0.4);
+    doc.roundedRect(m, y, pw - m * 2, 14, 2, 2, 'S');
+
+    doc.setFontSize(9);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(30);
+    doc.text('INSPECTION SUMMARY:', m + 5, y + 6);
+    doc.setTextColor(16, 150, 100);
+    doc.text(`${goodCount} Good`, m + 55, y + 6);
+    doc.setTextColor(220, 60, 60);
+    doc.text(`${issueCount} Issues`, m + 80, y + 6);
+    
+    doc.setFontSize(8);
+    doc.setTextColor(issueCount === 0 ? 16 : 150, issueCount === 0 ? 130 : 50, issueCount === 0 ? 90 : 50);
+    doc.text(issueCount === 0 ? 'VEHICLE IN GOOD CONDITION - READY FOR HANDOVER' : 'ISSUES NOTED - PLEASE REVIEW BEFORE HANDOVER', m + 110, y + 6);
+
+    // Notes (if any)
+    if (inspectionData.notes) {
+      doc.setFontSize(7);
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(80);
+      doc.text(`Notes: ${inspectionData.notes.slice(0, 80)}`, m + 5, y + 11);
+    }
+
+    y += 20;
+
+    // === SIGNATURE SECTION - Position at bottom of page ===
+    // Calculate remaining space and position signatures appropriately
+    const sigSectionHeight = 55;
+    const sigStartY = Math.max(y, ph - m - sigSectionHeight);
+    
+    doc.setDrawColor(180);
+    doc.setLineWidth(0.3);
+    doc.line(m, sigStartY, pw - m, sigStartY);
+    
+    const sigW = (pw - m * 2 - 20) / 2;
+    let sigY = sigStartY + 8;
+
+    // Customer side
+    doc.setFontSize(9);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(50);
+    doc.text("CUSTOMER'S ACKNOWLEDGMENT", m, sigY);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(100);
+    sigY += 6;
+    doc.text('I confirm I have received the vehicle in the', m, sigY);
+    sigY += 4;
+    doc.text('condition stated above.', m, sigY);
+    sigY += 20;
+    doc.setDrawColor(120);
+    doc.setLineWidth(0.4);
+    doc.line(m, sigY, m + sigW, sigY);
+    doc.setFontSize(7);
+    doc.setTextColor(100);
+    doc.text('Signature & Date', m, sigY + 5);
+
+    // Company side
+    sigY = sigStartY + 8;
+    doc.setFontSize(9);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(50);
+    doc.text('AUTHORIZED BY', pw - m - sigW, sigY);
+    doc.setTextColor(31, 118, 104);
+    doc.text(companyName, pw - m - sigW + 35, sigY);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(100);
+    sigY += 6;
+    doc.text('Vehicle handed over in above condition.', pw - m - sigW, sigY);
+    sigY += 24;
+    doc.setDrawColor(120);
+    doc.line(pw - m - sigW, sigY, pw - m, sigY);
+    doc.setFontSize(7);
+    doc.text('Authorized Signature & Stamp', pw - m - sigW, sigY + 5);
+
+    // === FOOTER at very bottom ===
+    const footerY = ph - 8;
+    doc.setFontSize(7);
+    doc.setTextColor(130);
+    doc.text('This document certifies the vehicle condition at handover. Both parties acknowledge the recorded condition.', pw / 2, footerY - 4, { align: 'center' });
+    doc.setTextColor(31, 118, 104);
+    doc.setFont('helvetica', 'bold');
+    doc.text(`${companyName} - Your Trusted Self-Drive Partner in Nepal`, pw / 2, footerY, { align: 'center' });
+
+    doc.save(`Before-Trip-Report-${bookingCode}.pdf`);
+    toast.success('Before Trip Report downloaded!');
+  };
+
   if (loading) {
     return (
       <div className={`${panel} p-8 text-center`}>
@@ -836,6 +1128,15 @@ export default function VehicleInspection({ booking, inspectionType, onComplete,
               <span className="material-symbols-outlined text-[14px]">check_circle</span>
               Saved
             </span>
+          )}
+          {inspectionType === 'before_trip' && (
+            <button
+              onClick={downloadBeforeTripReport}
+              className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700"
+            >
+              <span className="material-symbols-outlined text-[18px]">download</span>
+              Download Report
+            </button>
           )}
           <button
             onClick={handleSubmit}

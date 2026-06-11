@@ -7,6 +7,7 @@ import { listVehicles, toSlug } from '@/services/vehicle-catalog.service';
 import Header from '@/components/layout/Header';
 import Footer from '@/components/layout/Footer';
 import CustomerReviews from '@/components/sections/CustomerReviews';
+import FindUs from '@/components/sections/FindUs';
 
 function HomeContent() {
   const router = useRouter();
@@ -413,6 +414,9 @@ function HomeContent() {
 
         {/* Customer Reviews Section */}
         <CustomerReviews />
+
+        {/* Find Us / Location Section */}
+        <FindUs />
 
       </main>
       <Footer />
