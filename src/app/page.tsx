@@ -6,6 +6,7 @@ import { useAuth } from '@/context/AuthContext';
 import { listVehicles, toSlug } from '@/services/vehicle-catalog.service';
 import Header from '@/components/layout/Header';
 import Footer from '@/components/layout/Footer';
+import CustomerReviews from '@/components/sections/CustomerReviews';
 
 function HomeContent() {
   const router = useRouter();
@@ -21,15 +22,30 @@ function HomeContent() {
   useEffect(() => {
     // Fetch top rented vehicles (admin-marked), fallback to first 6 available
     import('@/lib/supabase').then(({ supabase }) => {
-      supabase.from('vehicles').select('*').eq('is_top_rented', true).eq('status', 'available').limit(6)
+      supabase.from('vehicles').select('*, vehicle_images(*)').eq('is_top_rented', true).eq('status', 'available').limit(6)
         .then(({ data }) => {
           if (data && data.length > 0) {
-            setVehicles(data.map((v: any) => ({
-              id: v.id, name: v.name || '', brand: v.brand || '', model: v.model || '',
-              pricePerDay: v.price_per_day || 0, imageUrl: v.image_url || v.primary_image_url || '',
-              type: v.type || v.category || '', transmission: v.transmission || '', fuelType: v.fuel_type || '',
-              seats: v.seats || 0, rating: v.rating || 0,
-            })));
+            setVehicles(data.map((v: any) => {
+              // Get all images from vehicle_images relation
+              const vehicleImages = v.vehicle_images || [];
+              let primaryImageUrl = v.image_url || v.primary_image_url || '';
+              let allImages: string[] = [];
+              
+              if (vehicleImages.length > 0) {
+                const sortedImages = vehicleImages.sort((a: any, b: any) => (a.sort_order || 0) - (b.sort_order || 0));
+                const primaryImage = sortedImages.find((img: any) => img.is_primary);
+                primaryImageUrl = primaryImage?.url || sortedImages[0]?.url || primaryImageUrl;
+                allImages = sortedImages.map((img: any) => img.url).filter(Boolean);
+              }
+              
+              return {
+                id: v.id, name: v.name || '', brand: v.brand || '', model: v.model || '',
+                pricePerDay: v.price_per_day || 0, imageUrl: primaryImageUrl,
+                images: allImages,
+                type: v.type || v.category || '', transmission: v.transmission || '', fuelType: v.fuel_type || '',
+                seats: v.seats || 0, rating: v.rating || 0,
+              };
+            }));
           } else {
             // Fallback: show first 6 available vehicles
             listVehicles().then((d) => setVehicles(d.slice(0, 6))).catch(() => {});
@@ -309,9 +325,20 @@ function HomeContent() {
                         <path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>
                       </svg>
                     </div>
-                    <div>
+                    <div className="flex-1">
                       <h4 className="text-[#1a2a2f] dark:text-slate-100 font-semibold text-[16px] mb-1" style={{fontFamily:"'Poppins',sans-serif"}}>Many Locations</h4>
-                      <p className="text-[#6C7074] dark:text-slate-400 text-[13px]" style={{fontFamily:"'Poppins',sans-serif",lineHeight:1.6}}>Multiple pickup and drop-off points across Kathmandu for your convenience.</p>
+                      <p className="text-[#6C7074] dark:text-slate-400 text-[13px] mb-2" style={{fontFamily:"'Poppins',sans-serif",lineHeight:1.6}}>Multiple pickup and drop-off points across Kathmandu for your convenience.</p>
+                      <a 
+                        href="https://maps.app.goo.gl/hqrGgtSVxFqvwA427" 
+                        target="_blank" 
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 text-[#1f5b57] dark:text-[#5bbfb5] text-[12px] font-semibold hover:underline"
+                      >
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                          <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/>
+                        </svg>
+                        View on Google Maps
+                      </a>
                     </div>
                   </div>
 
@@ -383,6 +410,9 @@ function HomeContent() {
             </div>
           </div>
         </section>
+
+        {/* Customer Reviews Section */}
+        <CustomerReviews />
 
       </main>
       <Footer />

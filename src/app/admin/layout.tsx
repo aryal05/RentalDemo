@@ -44,6 +44,7 @@ const getNavItems = (userRole: string): NavItem[] => {
       children: [
         { id: 'contacts', label: 'Contact Messages', icon: 'mail', path: '/admin/contacts' },
         { id: 'vendor-enquiries', label: 'Vendor Enquiries', icon: 'storefront', path: '/admin/vendor-enquiries' },
+        { id: 'reviews', label: 'Customer Reviews', icon: 'rate_review', path: '/admin/reviews' },
         { id: 'inspections', label: 'Inspections & Damage', icon: 'checklist', path: '/admin/inspections' },
         { id: 'notifications', label: 'Notifications', icon: 'notifications', path: '/admin/notifications' },
       ],

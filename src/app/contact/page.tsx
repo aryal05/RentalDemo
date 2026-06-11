@@ -169,7 +169,7 @@ export default function Contact() {
               </div>
             </a>
 
-            <a href={`https://maps.google.com/?q=${encodeURIComponent(company.address)}`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-4 p-4 rounded-[14px] bg-[#F8F9F7] dark:bg-[#1c2a2e] mb-3.5 transition-[background,box-shadow,transform] duration-200 no-underline text-inherit cursor-pointer hover:bg-[#f0f2ee] dark:hover:bg-[#223438] hover:shadow-[0_4px_16px_rgba(12,35,38,0.08)] dark:hover:shadow-[0_4px_16px_rgba(0,0,0,0.2)] hover:-translate-y-px">
+            <a href="https://maps.app.goo.gl/hqrGgtSVxFqvwA427" target="_blank" rel="noopener noreferrer" className="flex items-center gap-4 p-4 rounded-[14px] bg-[#F8F9F7] dark:bg-[#1c2a2e] mb-3.5 transition-[background,box-shadow,transform] duration-200 no-underline text-inherit cursor-pointer hover:bg-[#f0f2ee] dark:hover:bg-[#223438] hover:shadow-[0_4px_16px_rgba(12,35,38,0.08)] dark:hover:shadow-[0_4px_16px_rgba(0,0,0,0.2)] hover:-translate-y-px">
               <div className="w-12 h-12 rounded-[14px] flex items-center justify-center shrink-0 bg-[rgba(20,95,89,0.1)] dark:bg-[rgba(20,95,89,0.2)] text-[#145f59] dark:text-[#5bbfb5]">
                 <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/>
@@ -296,7 +296,35 @@ export default function Contact() {
 
         <div className="mx-auto max-w-[1200px] px-5 pb-12 md:px-6 md:pb-16 mt-10">
           <div className="bg-white dark:bg-[#182226] rounded-[20px] overflow-hidden shadow-[0_4px_24px_rgba(12,35,38,0.06)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.25)] border border-black/[0.04] dark:border-white/[0.06]">
-            <iframe className="w-full h-[280px] md:h-[360px] border-none block" title="Our Location" src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d14132.0!2d85.3!3d27.72!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x39eb18fcb77fd4bd%3A0x58099b1deffed7e1!2sBanasthali%2C%20Kathmandu!5e0!3m2!1sen!2snp!4v1" allowFullScreen loading="lazy" referrerPolicy="no-referrer-when-downgrade"></iframe>
+            <iframe 
+              className="w-full h-[280px] md:h-[360px] border-none block" 
+              title="Self Drive Kathmandu - A.S. Mobility Location" 
+              src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3532.5!2d85.2886!3d27.6921!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x39eb19c73f38b5ad%3A0xb5f91c8c5a8a5b9a!2sSelf%20Drive%20Kathmandu!5e0!3m2!1sen!2snp!4v1" 
+              allowFullScreen 
+              loading="lazy" 
+              referrerPolicy="no-referrer-when-downgrade"
+            ></iframe>
+            <div className="p-4 bg-[#F8F9F7] dark:bg-[#1c2a2e] flex items-center justify-between flex-wrap gap-3">
+              <div className="flex items-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" className="text-[#145f59] dark:text-[#5bbfb5]">
+                  <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/>
+                </svg>
+                <span className="font-poppins text-sm font-semibold text-ink dark:text-[#e2e8f0]">Self Drive Kathmandu - Banasthali</span>
+              </div>
+              <a 
+                href="https://maps.app.goo.gl/hqrGgtSVxFqvwA427" 
+                target="_blank" 
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 rounded-full bg-[#145f59] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#0f4a45]"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+                  <polyline points="15 3 21 3 21 9"/>
+                  <line x1="10" y1="14" x2="21" y2="3"/>
+                </svg>
+                Get Directions
+              </a>
+            </div>
           </div>
         </div>
       </div>

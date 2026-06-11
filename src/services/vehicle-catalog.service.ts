@@ -74,12 +74,34 @@ export async function listVehicles({ forceRefresh = false }: { forceRefresh?: bo
 
   const { data, error } = await supabase
     .from('vehicles')
-    .select('*')
+    .select('*, vehicle_images(*)')
     .in('status', ['available'])
     .order('created_at', { ascending: false });
 
   if (error) throw error;
-  const vehicles = (data || []).map(normalizeVehicle).filter((v): v is Vehicle => v !== null);
+  
+  // Normalize and include all images from vehicle_images table
+  const vehicles = (data || []).map(row => {
+    const vehicle = normalizeVehicle(row);
+    if (!vehicle) return null;
+    
+    // Get all images from vehicle_images relation
+    const vehicleImages = row.vehicle_images || [];
+    if (vehicleImages.length > 0) {
+      // Sort by sort_order or display_order
+      const sortedImages = vehicleImages.sort((a: any, b: any) => (a.sort_order || a.display_order || 0) - (b.sort_order || b.display_order || 0));
+      
+      // Find primary image
+      const primaryImage = sortedImages.find((img: any) => img.is_primary);
+      vehicle.imageUrl = primaryImage?.url || sortedImages[0]?.url || vehicle.imageUrl;
+      
+      // Set all images
+      vehicle.images = sortedImages.map((img: any) => img.url || img.image_url).filter(Boolean);
+    }
+    
+    return vehicle;
+  }).filter((v): v is Vehicle => v !== null);
+  
   vehicleCache = { data: vehicles, ts: Date.now() };
   return vehicles;
 }
