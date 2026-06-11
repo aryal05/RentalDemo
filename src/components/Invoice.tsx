@@ -45,10 +45,18 @@ function useCompanySettings() {
   useEffect(() => {
     const fetchSettings = async () => {
       try {
+        console.log('Fetching app_settings...');
+        
         // First fetch from app_settings (always available)
-        const { data: appSettings } = await supabase
+        const { data: appSettings, error: fetchError } = await supabase
           .from('app_settings')
           .select('*');
+
+        if (fetchError) {
+          console.error('Error fetching app_settings:', fetchError);
+        }
+
+        console.log('app_settings data:', appSettings?.length, 'rows');
 
         if (appSettings && appSettings.length > 0) {
           const settingsMap: Record<string, string> = {};
@@ -56,17 +64,22 @@ function useCompanySettings() {
             settingsMap[s.key] = s.value;
           });
 
-          // Only update if we have actual values
-          if (settingsMap.company_name || settingsMap.company_phone || settingsMap.company_email) {
-            setCompany({
-              name: settingsMap.company_name || DEFAULT_COMPANY.name,
-              tagline: settingsMap.company_tagline || DEFAULT_COMPANY.tagline,
-              address: settingsMap.company_address || DEFAULT_COMPANY.address,
-              website: settingsMap.company_website || DEFAULT_COMPANY.website,
-              email: settingsMap.company_email || DEFAULT_COMPANY.email,
-              phone: settingsMap.company_phone || DEFAULT_COMPANY.phone,
-            });
-          }
+          console.log('Settings keys:', Object.keys(settingsMap));
+          console.log('company_address:', settingsMap.company_address);
+          console.log('company_website:', settingsMap.company_website);
+          console.log('company_email:', settingsMap.company_email);
+          console.log('company_phone:', settingsMap.company_phone);
+          console.log('terms_conditions exists:', !!settingsMap.terms_conditions);
+
+          // Always update company settings with database values (fallback to defaults if not set)
+          setCompany({
+            name: settingsMap.company_name || DEFAULT_COMPANY.name,
+            tagline: settingsMap.company_tagline || DEFAULT_COMPANY.tagline,
+            address: settingsMap.company_address || DEFAULT_COMPANY.address,
+            website: settingsMap.company_website || DEFAULT_COMPANY.website,
+            email: settingsMap.company_email || DEFAULT_COMPANY.email,
+            phone: settingsMap.company_phone || DEFAULT_COMPANY.phone,
+          });
 
           if (settingsMap.terms_conditions) {
             try {
@@ -97,29 +110,9 @@ function useCompanySettings() {
           }
         }
 
-        // Also try company_settings table (may not exist)
-        try {
-          const { data, error } = await supabase
-            .from('company_settings')
-            .select('*')
-            .single();
-
-          if (!error && data) {
-            setCompany({
-              name: data.company_name || DEFAULT_COMPANY.name,
-              tagline: data.tagline || DEFAULT_COMPANY.tagline,
-              address: data.address || DEFAULT_COMPANY.address,
-              website: data.website || DEFAULT_COMPANY.website,
-              email: data.email || DEFAULT_COMPANY.email,
-              phone: data.phone || DEFAULT_COMPANY.phone,
-            });
-            if (data.terms_conditions && Array.isArray(data.terms_conditions)) {
-              setTerms(data.terms_conditions);
-            }
-          }
-        } catch {
-          // company_settings table doesn't exist, use app_settings
-        }
+        // Note: We only use app_settings table now (not company_settings)
+        // app_settings is the single source of truth for all company info
+        
       } catch (err) {
         console.log('Using default settings');
       } finally {
@@ -238,6 +231,7 @@ interface InvoiceData {
   booking: Booking;
   lineItems: LineItem[];
   payment: Payment;
+  terms?: string[]; // Editable terms that persist with invoice
 }
 
 interface InvoiceProps {
@@ -249,10 +243,31 @@ export default function Invoice({ booking: initialBooking, onSave }: InvoiceProp
   const [editMode, setEditMode] = useState(false);
   const [booking, setBooking] = useState<InvoiceData>(initialBooking);
   const [isGeneratingPDF, setIsGeneratingPDF] = useState(false);
+  const [editableTerms, setEditableTerms] = useState<string[]>([]);
+  const [termsInitialized, setTermsInitialized] = useState(false);
   const printRef = useRef<HTMLDivElement>(null);
   
   // Fetch dynamic company settings
   const { company: COMPANY, terms: TERMS, loaded: settingsLoaded } = useCompanySettings();
+
+  // Initialize editable terms from settings when loaded
+  // Priority: 1) Terms from saved invoice data, 2) Terms from settings
+  useEffect(() => {
+    if (!termsInitialized) {
+      // Check if we have previously saved terms in the invoice data
+      if (initialBooking.terms && Array.isArray(initialBooking.terms) && initialBooking.terms.length > 0) {
+        console.log('Using saved invoice terms:', initialBooking.terms.length, 'items');
+        setEditableTerms(initialBooking.terms);
+        setTermsInitialized(true);
+      } else if (settingsLoaded) {
+        // Fall back to settings terms
+        console.log('Settings loaded, TERMS:', TERMS.length, 'items');
+        console.log('First term:', TERMS[0]);
+        setEditableTerms(TERMS);
+        setTermsInitialized(true);
+      }
+    }
+  }, [settingsLoaded, TERMS, termsInitialized, initialBooking.terms]);
 
   // Direct PDF download using html2canvas - works on all devices
   const handleDownloadPDF = async () => {
@@ -263,94 +278,54 @@ export default function Invoice({ booking: initialBooking, onSave }: InvoiceProp
     try {
       const element = printRef.current;
       
-      // Store original classes and styles
-      const originalClassName = element.className;
+      // Store original styles
       const originalStyle = element.getAttribute('style') || '';
       
-      // Add PDF-specific class for fixed layout
-      element.classList.add('pdf-capture-mode');
-      element.style.width = '794px';
-      element.style.maxWidth = '794px';
-      element.style.minWidth = '794px';
+      // A4 aspect ratio: 210:297 = 0.707
+      // At 96 DPI: 794px width, 1123px height
+      const a4Width = 794;
+      const a4Height = 1123;
       
-      // Force all responsive elements to use desktop layout
-      const responsiveElements = element.querySelectorAll('[class*="sm:"]');
-      const originalClasses: { el: Element; classes: string }[] = [];
-      
-      responsiveElements.forEach((el) => {
-        originalClasses.push({ el, classes: el.className });
-        // Convert sm: classes to base classes
-        const newClasses = el.className
-          .split(' ')
-          .map(cls => {
-            if (cls.startsWith('sm:')) {
-              return cls.replace('sm:', '');
-            }
-            // Remove mobile-only hiding
-            if (cls === 'hidden') return '';
-            return cls;
-          })
-          .filter(Boolean)
-          .join(' ');
-        el.className = newClasses;
-      });
+      // Set exact A4 dimensions for consistent PDF
+      element.style.width = `${a4Width}px`;
+      element.style.maxWidth = `${a4Width}px`;
+      element.style.minWidth = `${a4Width}px`;
+      element.style.minHeight = `${a4Height}px`;
+      element.style.height = `${a4Height}px`;
+      element.style.overflow = 'hidden';
       
       // Wait for layout to settle
-      await new Promise(resolve => setTimeout(resolve, 150));
+      await new Promise(resolve => setTimeout(resolve, 200));
       
-      // Capture the invoice as canvas with high quality
+      // Capture the invoice as canvas with high quality - exact A4 size
       const canvas = await html2canvas(element, {
         scale: 2,
         useCORS: true,
         allowTaint: true,
         backgroundColor: '#ffffff',
         logging: false,
-        width: 794,
-        windowWidth: 794,
-        onclone: (clonedDoc) => {
-          const clonedElement = clonedDoc.querySelector('.print-invoice-container');
-          if (clonedElement) {
-            (clonedElement as HTMLElement).style.width = '794px';
-            (clonedElement as HTMLElement).style.maxWidth = '794px';
-          }
-        }
+        width: a4Width,
+        height: a4Height,
+        windowWidth: a4Width,
       });
       
-      // Restore original classes
-      originalClasses.forEach(({ el, classes }) => {
-        el.className = classes;
-      });
-      element.className = originalClassName;
+      // Restore original styles
       element.setAttribute('style', originalStyle);
       
-      // Create PDF with A4 dimensions
+      // Create PDF with A4 dimensions (210 x 297 mm)
       const pdf = new jsPDF({
         orientation: 'portrait',
         unit: 'mm',
         format: 'a4',
       });
       
-      const pdfWidth = pdf.internal.pageSize.getWidth();
-      const pdfHeight = pdf.internal.pageSize.getHeight();
+      // A4 size: 210mm x 297mm
+      const pdfWidth = 210;
+      const pdfHeight = 297;
       
-      // Calculate image dimensions to fit A4
-      const imgWidth = pdfWidth;
-      const imgHeight = (canvas.height * pdfWidth) / canvas.width;
-      
-      // Add image to PDF
+      // Add image to PDF - exact A4 fit
       const imgData = canvas.toDataURL('image/png', 1.0);
-      
-      if (imgHeight <= pdfHeight) {
-        // Fits on one page
-        pdf.addImage(imgData, 'PNG', 0, 0, imgWidth, imgHeight);
-      } else {
-        // Scale to fit on one page
-        const scaleFactor = pdfHeight / imgHeight;
-        const scaledWidth = imgWidth * scaleFactor;
-        const scaledHeight = pdfHeight;
-        const xOffset = (pdfWidth - scaledWidth) / 2;
-        pdf.addImage(imgData, 'PNG', xOffset, 0, scaledWidth, scaledHeight);
-      }
+      pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
       
       // Download PDF
       pdf.save(`Invoice-${booking.invoiceNumber}.pdf`);
@@ -366,7 +341,13 @@ export default function Invoice({ booking: initialBooking, onSave }: InvoiceProp
   const handleDoneEditing = () => {
     setEditMode(false);
     if (onSave) {
-      onSave(booking);
+      // Include edited terms in the saved invoice data
+      const dataToSave = {
+        ...booking,
+        terms: editableTerms.filter(t => t.trim()), // Save only non-empty terms
+      };
+      console.log('Saving invoice with terms:', dataToSave.terms?.length, 'items');
+      onSave(dataToSave);
     }
   };
 
@@ -445,184 +426,184 @@ export default function Invoice({ booking: initialBooking, onSave }: InvoiceProp
         </button>
       </div>
 
-      {/* Invoice container - always white background for print-ready look */}
+      {/* Invoice container - A4 sized (794x1123px at 96dpi) for consistent PDF output */}
       <div
         ref={printRef}
-        className="max-w-[794px] mx-auto bg-white p-3 sm:p-4 shadow-lg print:shadow-none print:p-3 print:max-w-none overflow-x-auto print-invoice-container"
-        style={{ fontFamily: '"DM Mono", monospace', colorScheme: 'light' }}
+        className="max-w-[794px] mx-auto bg-white p-5 shadow-lg print:shadow-none print:p-4 print:max-w-none overflow-hidden print-invoice-container flex flex-col"
+        style={{ fontFamily: '"Inter", "Segoe UI", system-ui, sans-serif', colorScheme: 'light', minHeight: '1123px' }}
       >
-        <div className="flex justify-between items-center text-[9px] text-gray-500 mb-2 border-b border-gray-200 pb-1 gap-2">
-          <div className="flex gap-3">
+        <div className="flex justify-between items-center text-[10px] text-gray-500 mb-3 border-b border-gray-200 pb-2 gap-2">
+          <div className="flex gap-4">
             <span>{COMPANY.website}</span>
             <span>{COMPANY.email}</span>
             <span>{COMPANY.phone}</span>
           </div>
         </div>
 
-        <div className="flex justify-between items-start mb-3 gap-2">
-          <div className="flex items-start gap-2">
-            <InvoiceLogo className="w-12 h-12" />
+        <div className="flex justify-between items-start mb-4 gap-2">
+          <div className="flex items-start gap-3">
+            <InvoiceLogo className="w-14 h-14" />
             <div>
-              <h1 className="text-lg font-black uppercase tracking-tight text-gray-900">{COMPANY.name}</h1>
-              <p className="text-[9px] font-semibold text-[#1f7668] tracking-wider">{COMPANY.tagline}</p>
-              <p className="text-[10px] text-gray-600">{COMPANY.address}</p>
+              <h1 className="text-xl font-black uppercase tracking-tight text-gray-900">{COMPANY.name}</h1>
+              <p className="text-[10px] font-semibold text-[#1f7668] tracking-wider">{COMPANY.tagline}</p>
+              <p className="text-[11px] text-gray-600">{COMPANY.address}</p>
             </div>
           </div>
 
           <div className="text-right">
-            <p className="text-[8px] uppercase tracking-widest font-bold text-gray-500 mb-0.5">CAR RENTAL INVOICE</p>
-            <h2 className="text-xl font-black text-gray-900">{booking.invoiceNumber}</h2>
-            <div className="mt-0.5 text-[9px]">
+            <p className="text-[9px] uppercase tracking-widest font-bold text-gray-500 mb-1">CAR RENTAL INVOICE</p>
+            <h2 className="text-2xl font-black text-gray-900">{booking.invoiceNumber}</h2>
+            <div className="mt-1 text-[10px]">
               <p><span className="text-gray-500">Booking Ref:</span> <span className="font-semibold">{booking.bookingRef}</span></p>
               <p><span className="text-gray-500">Issue Date:</span> <span className="font-semibold">{booking.issueDate}</span></p>
             </div>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-0 mb-3">
-          <div className="border border-black p-2">
-            <div className="text-[9px] uppercase tracking-widest font-bold bg-gray-100 px-2 py-0.5 -mx-2 -mt-2 mb-1">
+        <div className="grid grid-cols-2 gap-0 mb-4">
+          <div className="border border-black p-3">
+            <div className="text-[10px] uppercase tracking-widest font-bold bg-gray-100 px-2 py-1 -mx-3 -mt-3 mb-2">
               Customer
             </div>
-            <div className="space-y-0 text-[10px]">
-              <p><span className="text-gray-500 w-12 inline-block">Name:</span> 
+            <div className="space-y-1 text-[11px]">
+              <p><span className="text-gray-500 w-14 inline-block">Name:</span> 
                 <EditableField value={booking.customer?.name} onChange={(v) => updateBooking('customer.name', v)} />
               </p>
-              <p><span className="text-gray-500 w-12 inline-block">Contact:</span> 
+              <p><span className="text-gray-500 w-14 inline-block">Contact:</span> 
                 <EditableField value={booking.customer?.contact} onChange={(v) => updateBooking('customer.contact', v)} />
               </p>
-              <p><span className="text-gray-500 w-12 inline-block">Address:</span> 
+              <p><span className="text-gray-500 w-14 inline-block">Address:</span> 
                 <EditableField value={booking.customer?.address} onChange={(v) => updateBooking('customer.address', v)} />
               </p>
-              <p><span className="text-gray-500 w-12 inline-block">DOB:</span> 
+              <p><span className="text-gray-500 w-14 inline-block">DOB:</span> 
                 <EditableField value={booking.customer?.dob} onChange={(v) => updateBooking('customer.dob', v)} />
               </p>
-              <p><span className="text-gray-500 w-12 inline-block">License:</span> 
+              <p><span className="text-gray-500 w-14 inline-block">License:</span> 
                 <EditableField value={booking.customer?.license} onChange={(v) => updateBooking('customer.license', v)} />
               </p>
             </div>
           </div>
 
-          <div className="border border-black border-l-0 p-2">
-            <div className="text-[9px] uppercase tracking-widest font-bold bg-gray-100 px-2 py-0.5 -mx-2 -mt-2 mb-1">
+          <div className="border border-black border-l-0 p-3">
+            <div className="text-[10px] uppercase tracking-widest font-bold bg-gray-100 px-2 py-1 -mx-3 -mt-3 mb-2">
               Vehicle Details
             </div>
-            <div className="space-y-0 text-[10px]">
-              <p><span className="text-gray-500 w-14 inline-block">Vehicle:</span> 
+            <div className="space-y-1 text-[11px]">
+              <p><span className="text-gray-500 w-16 inline-block">Vehicle:</span> 
                 <EditableField value={booking.vehicle?.name} onChange={(v) => updateBooking('vehicle.name', v)} />
               </p>
-              <p><span className="text-gray-500 w-14 inline-block">Plate No.:</span> 
+              <p><span className="text-gray-500 w-16 inline-block">Plate No.:</span> 
                 <EditableField value={booking.vehicle?.plateNo} onChange={(v) => updateBooking('vehicle.plateNo', v)} />
               </p>
-              <p><span className="text-gray-500 w-14 inline-block">Type:</span> 
+              <p><span className="text-gray-500 w-16 inline-block">Type:</span> 
                 <EditableField value={booking.vehicle?.type} onChange={(v) => updateBooking('vehicle.type', v)} />
               </p>
-              <p><span className="text-gray-500 w-14 inline-block">Color:</span> 
+              <p><span className="text-gray-500 w-16 inline-block">Color:</span> 
                 <EditableField value={booking.vehicle?.color} onChange={(v) => updateBooking('vehicle.color', v)} />
               </p>
-              <p><span className="text-gray-500 w-14 inline-block">Seat:</span> 
+              <p><span className="text-gray-500 w-16 inline-block">Seat:</span> 
                 <EditableField value={booking.vehicle?.seat} onChange={(v) => updateBooking('vehicle.seat', v)} />
               </p>
             </div>
           </div>
         </div>
 
-        <div className="border border-black p-2 mb-3 relative">
-          <div className="text-[9px] uppercase tracking-widest font-bold bg-gray-100 px-2 py-0.5 -mx-2 -mt-2 mb-1">
+        <div className="border border-black p-3 mb-4 relative">
+          <div className="text-[10px] uppercase tracking-widest font-bold bg-gray-100 px-2 py-1 -mx-3 -mt-3 mb-2">
             Booking Details
           </div>
-          <div className="grid grid-cols-2 gap-2 text-[10px] pr-20">
-            <div className="space-y-0">
-              <p><span className="text-gray-500 w-14 inline-block">Pickup:</span> 
+          <div className="grid grid-cols-2 gap-3 text-[11px] pr-24">
+            <div className="space-y-1">
+              <p><span className="text-gray-500 w-16 inline-block">Pickup:</span> 
                 <EditableField value={booking.booking?.pickup} onChange={(v) => updateBooking('booking.pickup', v)} />
               </p>
-              <p><span className="text-gray-500 w-14 inline-block">Drop-off:</span> 
+              <p><span className="text-gray-500 w-16 inline-block">Drop-off:</span> 
                 <EditableField value={booking.booking?.dropoff} onChange={(v) => updateBooking('booking.dropoff', v)} />
               </p>
-              <p><span className="text-gray-500 w-14 inline-block">Location:</span> 
+              <p><span className="text-gray-500 w-16 inline-block">Location:</span> 
                 <EditableField value={booking.booking?.location} onChange={(v) => updateBooking('booking.location', v)} />
               </p>
-              <p><span className="text-gray-500 w-14 inline-block">Purpose:</span> 
+              <p><span className="text-gray-500 w-16 inline-block">Purpose:</span> 
                 <EditableField value={booking.booking?.purpose} onChange={(v) => updateBooking('booking.purpose', v)} />
               </p>
             </div>
-            <div className="space-y-0">
-              <p><span className="text-gray-500 w-18 inline-block">Drive Type:</span> 
+            <div className="space-y-1">
+              <p><span className="text-gray-500 w-20 inline-block">Drive Type:</span> 
                 <EditableField value={booking.booking?.driveType} onChange={(v) => updateBooking('booking.driveType', v)} />
               </p>
-              <p><span className="text-gray-500 w-18 inline-block">Rental Type:</span> 
+              <p><span className="text-gray-500 w-20 inline-block">Rental Type:</span> 
                 <EditableField value={booking.booking?.rentalType} onChange={(v) => updateBooking('booking.rentalType', v)} />
               </p>
             </div>
           </div>
-          <div className="absolute right-2 top-1/2 -translate-y-1/2 text-center">
+          <div className="absolute right-3 top-1/2 -translate-y-1/2 text-center">
             <QRCodeSVG 
               value={`https://asselfdrive.com/bill/${booking.bookingRef || booking.invoiceNumber}`} 
-              size={50} 
+              size={60} 
               level="M" 
               className="mx-auto"
             />
-            <p className="text-[7px] text-gray-500 mt-0.5">SCAN TO VERIFY</p>
+            <p className="text-[8px] text-gray-500 mt-1">SCAN TO VERIFY</p>
           </div>
         </div>
 
-        <div className="border border-black mb-3 overflow-x-auto">
-          <table className="w-full text-[10px] min-w-[400px]">
+        <div className="border border-black mb-4 overflow-hidden">
+          <table className="w-full text-[11px]">
             <thead>
-              <tr className="bg-gray-900 text-white">
-                <th className="text-left p-1 font-bold w-6">S.N</th>
-                <th className="text-left p-1 font-bold">Description</th>
-                <th className="text-center p-1 font-bold w-16">Qty</th>
-                <th className="text-right p-1 font-bold w-20">Rate</th>
-                <th className="text-right p-1 font-bold w-20">Amount</th>
-                {editMode && <th className="w-6"></th>}
+              <tr className="bg-gray-100 border-b border-black">
+                <th className="text-left p-2 font-bold w-8">S.N</th>
+                <th className="text-left p-2 font-bold">Description</th>
+                <th className="text-center p-2 font-bold w-20">Qty</th>
+                <th className="text-right p-2 font-bold w-24">Rate</th>
+                <th className="text-right p-2 font-bold w-24">Amount</th>
+                {editMode && <th className="w-8"></th>}
               </tr>
             </thead>
             <tbody>
               {booking.lineItems?.map((item, idx) => (
                 <tr key={idx} className="border-t border-gray-300">
-                  <td className="p-1">{idx + 1}</td>
-                  <td className="p-1 break-words">
+                  <td className="p-2">{idx + 1}</td>
+                  <td className="p-2 break-words">
                     {editMode ? (
                       <input
                         type="text"
                         value={item.description}
                         onChange={(e) => updateLineItem(idx, 'description', e.target.value)}
-                        className="w-full border border-gray-400 px-1 rounded-none text-[10px]"
+                        className="w-full border border-gray-400 px-1 rounded-none text-[11px]"
                       />
                     ) : (
                       item.description
                     )}
                   </td>
-                  <td className="p-1 text-center">
+                  <td className="p-2 text-center">
                     {editMode ? (
                       <input
                         type="text"
                         value={item.qty}
                         onChange={(e) => updateLineItem(idx, 'qty', e.target.value)}
-                        className="w-full border border-gray-400 px-1 rounded-none text-[10px] text-center"
+                        className="w-full border border-gray-400 px-1 rounded-none text-[11px] text-center"
                       />
                     ) : (
                       item.qty
                     )}
                   </td>
-                  <td className="p-1 text-right">
+                  <td className="p-2 text-right">
                     {editMode ? (
                       <input
                         type="number"
                         value={item.rate}
                         onChange={(e) => updateLineItem(idx, 'rate', Number(e.target.value))}
-                        className="w-full border border-gray-400 px-1 rounded-none text-right text-[10px]"
+                        className="w-full border border-gray-400 px-1 rounded-none text-right text-[11px]"
                       />
                     ) : (
                       formatRs(item.rate)
                     )}
                   </td>
-                  <td className="p-1 text-right font-medium">{formatRs(calculateAmount(item.qty, item.rate))}</td>
+                  <td className="p-2 text-right font-medium">{formatRs(calculateAmount(item.qty, item.rate))}</td>
                   {editMode && (
-                    <td className="p-1">
+                    <td className="p-2">
                       <button onClick={() => removeLineItem(idx)} className="text-red-600 hover:text-red-800">
-                        <Trash2 size={12} />
+                        <Trash2 size={14} />
                       </button>
                     </td>
                   )}
@@ -633,26 +614,26 @@ export default function Invoice({ booking: initialBooking, onSave }: InvoiceProp
           {editMode && (
             <button
               onClick={addLineItem}
-              className="w-full py-1 border-t border-black bg-gray-50 hover:bg-gray-100 flex items-center justify-center gap-1 text-[10px] font-medium"
+              className="w-full py-2 border-t border-black bg-gray-50 hover:bg-gray-100 flex items-center justify-center gap-1 text-[11px] font-medium"
             >
-              <Plus size={12} /> Add Line Item
+              <Plus size={14} /> Add Line Item
             </button>
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-0 mb-3">
-          <div className="border border-black p-2">
-            <div className="text-[9px] uppercase tracking-widest font-bold bg-gray-100 px-2 py-0.5 -mx-2 -mt-2 mb-1">
+        <div className="grid grid-cols-2 gap-4 mb-4">
+          <div className="border border-black p-3">
+            <div className="text-[10px] uppercase tracking-widest font-bold bg-gray-100 px-2 py-1 -mx-3 -mt-3 mb-2">
               Payment
             </div>
-            <div className="space-y-0 text-[10px]">
-              <div className="flex items-center gap-1">
-                <span className="text-gray-500 w-12">Status:</span>
+            <div className="space-y-1 text-[11px]">
+              <div className="flex items-center gap-2">
+                <span className="text-gray-500 w-14">Status:</span>
                 {editMode ? (
                   <select
                     value={booking.payment?.status}
                     onChange={(e) => updateBooking('payment.status', e.target.value)}
-                    className="border border-gray-400 px-1 py-0.5 rounded-none text-[9px]"
+                    className="border border-gray-400 px-1 py-0.5 rounded-none text-[10px]"
                   >
                     <option value="Paid">Paid</option>
                     <option value="Unpaid">Unpaid</option>
@@ -662,24 +643,24 @@ export default function Invoice({ booking: initialBooking, onSave }: InvoiceProp
                   <StatusBadge status={booking.payment?.status} />
                 )}
               </div>
-              <p><span className="text-gray-500 w-12 inline-block">Method:</span> 
+              <p><span className="text-gray-500 w-14 inline-block">Method:</span> 
                 <EditableField value={booking.payment?.method} onChange={(v) => updateBooking('payment.method', v)} />
               </p>
-              <p><span className="text-gray-500 w-12 inline-block">Paid:</span> 
+              <p><span className="text-gray-500 w-14 inline-block">Paid:</span> 
                 <EditableField 
                   type="number" 
                   value={booking.payment?.paid} 
                   onChange={(v) => updateBooking('payment.paid', Number(v))} 
                 />
               </p>
-              <p><span className="text-gray-500 w-12 inline-block">Remarks:</span> 
+              <p><span className="text-gray-500 w-14 inline-block">Remarks:</span> 
                 <EditableField value={booking.payment?.remarks} onChange={(v) => updateBooking('payment.remarks', v)} />
               </p>
             </div>
           </div>
 
-          <div className="border border-black border-l-0 p-2">
-            <div className="space-y-0 text-[10px]">
+          <div className="p-3">
+            <div className="space-y-1 text-[11px]">
               <div className="flex justify-between">
                 <span className="text-gray-600">Subtotal</span>
                 <span className="font-medium">{formatRs(subtotal)}</span>
@@ -692,100 +673,70 @@ export default function Invoice({ booking: initialBooking, onSave }: InvoiceProp
                       type="number"
                       value={discount}
                       onChange={(e) => updateBooking('payment.discount', Number(e.target.value))}
-                      className="w-16 border border-gray-400 px-1 rounded-none text-right text-[9px]"
+                      className="w-20 border border-gray-400 px-1 rounded-none text-right text-[10px]"
                     />
                   ) : (
                     formatRs(discount)
                   )}
                 </span>
               </div>
-              <div className="flex justify-between text-[10px] font-bold pt-0.5 border-t border-gray-300">
+              <div className="flex justify-between text-[12px] font-bold pt-1 border-t border-gray-300">
                 <span>Grand Total</span>
                 <span>{formatRs(grandTotal)}</span>
-              </div>
-              
-              <div className="mt-1 pt-1 border-t border-dashed border-gray-400 space-y-0">
-                <div className="flex justify-between text-[10px]">
-                  <span className="text-gray-600">Amount Paid</span>
-                  <span className="font-medium text-emerald-600">{formatRs(paidAmount)}</span>
-                </div>
-                {remaining > 0 && (
-                  <div className="flex justify-between text-[10px] font-bold text-red-600">
-                    <span>Balance Due</span>
-                    <span>{formatRs(remaining)}</span>
-                  </div>
-                )}
-                {remaining === 0 && paidAmount > 0 && (
-                  <div className="flex justify-between text-[10px] font-bold text-emerald-600">
-                    <span>Status</span>
-                    <span>PAID IN FULL</span>
-                  </div>
-                )}
-                {remaining === 0 && paidAmount === 0 && (
-                  <div className="flex justify-between text-[10px] font-bold text-amber-600">
-                    <span>Status</span>
-                    <span>BALANCE DUE: {formatRs(grandTotal)}</span>
-                  </div>
-                )}
               </div>
             </div>
           </div>
         </div>
 
-        <div className="border border-black p-2 mb-3">
-          <div className="text-[8px] uppercase tracking-widest font-bold bg-gray-100 px-2 py-0.5 -mx-2 -mt-2 mb-1">
+        <div className="border border-black p-3 mb-4">
+          <div className="text-[9px] uppercase tracking-widest font-bold bg-gray-100 px-2 py-1 -mx-3 -mt-3 mb-2">
             Terms & Conditions
           </div>
-          <div className="grid grid-cols-2 gap-x-3 gap-y-0 text-[8px] leading-tight">
-            {TERMS.map((term, idx) => (
-              <p key={idx}>{idx + 1}. {term}</p>
-            ))}
-          </div>
+          {editMode ? (
+            <div>
+              <textarea
+                value={editableTerms.join('\n')}
+                onChange={(e) => {
+                  const text = e.target.value;
+                  // Split by newlines and filter empty lines
+                  const lines = text.split('\n')
+                    .map(line => line.replace(/^\d+\.\s*/, '').trim()) // Remove existing numbers
+                    .filter(line => line.length > 0 || text.endsWith('\n')); // Keep structure while typing
+                  setEditableTerms(lines.length > 0 ? lines : []);
+                }}
+                placeholder="Paste or type your terms here. Each line becomes a numbered point..."
+                className="w-full h-40 border border-gray-400 p-2 text-[10px] leading-relaxed rounded-none resize-none"
+              />
+              <p className="text-[8px] text-gray-500 mt-1">
+                Each line = 1 term. Numbers are added automatically. • {editableTerms.filter(t => t.trim()).length} terms
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-[9px] leading-snug">
+              {(editableTerms.length > 0 ? editableTerms : TERMS).filter(t => t.trim()).map((term, idx) => (
+                <p key={idx}>{idx + 1}. {term}</p>
+              ))}
+            </div>
+          )}
         </div>
 
-        <div className="grid grid-cols-2 gap-4 mt-4 items-end">
-          <div className="text-center pb-1">
-            <div className="border-b-2 border-black w-36 mx-auto mb-1"></div>
-            <p className="text-[10px] font-semibold">Received by (Customer)</p>
+        {/* Signature section - positioned at bottom with flex-grow spacer */}
+        <div className="flex-grow"></div>
+        <div className="grid grid-cols-2 gap-8 mt-8 pt-8 items-end">
+          <div className="text-center">
+            <div className="border-b-2 border-black w-44 mx-auto mb-2"></div>
+            <p className="text-[11px] font-semibold">Received by (Customer)</p>
           </div>
 
-          <div className="text-center pb-1">
-            <div className="border-b-2 border-black w-36 mx-auto mb-1"></div>
-            <p className="text-[10px] font-semibold">Authorized by {COMPANY.name.split(' ')[0]} {COMPANY.name.split(' ')[1]} Mobility</p>
+          <div className="text-center">
+            <div className="border-b-2 border-black w-44 mx-auto mb-2"></div>
+            <p className="text-[11px] font-semibold">Authorized by {COMPANY.name}</p>
           </div>
         </div>
       </div>
 
       <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500;700&display=swap');
-        
-        /* PDF Capture Mode - force desktop layout */
-        .pdf-capture-mode {
-          width: 794px !important;
-          max-width: 794px !important;
-          min-width: 794px !important;
-        }
-        
-        .pdf-capture-mode .grid-cols-1 {
-          grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-        }
-        
-        .pdf-capture-mode .flex-col {
-          flex-direction: row !important;
-        }
-        
-        .pdf-capture-mode .hidden {
-          display: inline !important;
-        }
-        
-        .pdf-capture-mode .border-l-0 {
-          border-left-width: 0 !important;
-        }
-        
-        .pdf-capture-mode .border-t-0 {
-          border-top-width: 1px !important;
-          border-left-width: 0 !important;
-        }
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
         
         @media print {
           @page { 
@@ -802,24 +753,11 @@ export default function Invoice({ booking: initialBooking, onSave }: InvoiceProp
             padding: 0 !important;
           }
           
-          /* Hide browser header/footer completely */
-          @page {
-            margin-top: 0mm;
-            margin-bottom: 0mm;
-          }
-          
-          /* Ensure the invoice takes full A4 height */
           .print-invoice-container {
-            min-height: 277mm;
-            max-height: 277mm;
-            overflow: hidden;
-            display: flex;
-            flex-direction: column;
+            min-height: auto !important;
+            height: auto !important;
           }
         }
-        
-        /* This is a hint to the browser - actual header/footer removal requires browser settings */
-        /* User should: Print > More settings > Uncheck "Headers and footers" */
       `}</style>
     </div>
     </EditModeContext.Provider>

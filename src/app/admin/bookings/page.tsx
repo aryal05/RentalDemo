@@ -961,6 +961,7 @@ export default function AdminBookings() {
               <Invoice booking={billModalState.booking} onSave={async (updatedInvoice) => {
                 // Save invoice changes to database and persist locally
                 try {
+                  console.log('Saving invoice data...', updatedInvoice);
                   const paidAmount = updatedInvoice.payment?.paid || 0;
                   const totalAmount = updatedInvoice.lineItems?.reduce((sum: number, item: any) => {
                     const days = parseFloat(item.qty) || 0;
@@ -968,9 +969,12 @@ export default function AdminBookings() {
                   }, 0) - (updatedInvoice.payment?.discount || 0);
                   
                   const bookingId = detail?.id || (updatedInvoice as any)._bookingId;
+                  console.log('Booking ID:', bookingId);
+                  console.log('Terms in invoice:', (updatedInvoice as any).terms?.length || 0, 'items');
                   
                   if (bookingId) {
-                    await supabase.from('bookings').update({
+                    // Update booking payment info
+                    const { error: bookingError } = await supabase.from('bookings').update({
                       paid_amount: paidAmount,
                       total_amount: totalAmount > 0 ? totalAmount : undefined,
                       remaining_amount: Math.max(0, totalAmount - paidAmount),
@@ -978,14 +982,24 @@ export default function AdminBookings() {
                       payment_status: paidAmount >= totalAmount ? 'completed' : (paidAmount > 0 ? 'partial' : 'pending'),
                     }).eq('id', bookingId);
                     
-                    // Persist invoice data to separate table
-                    await supabase.from('booking_invoices').upsert({
+                    if (bookingError) {
+                      console.error('Error updating booking:', bookingError);
+                    }
+                    
+                    // Persist invoice data to separate table (including terms)
+                    const { error: invoiceError } = await supabase.from('booking_invoices').upsert({
                       booking_id: bookingId,
                       invoice_data: updatedInvoice,
                       updated_at: new Date().toISOString(),
                     }, { onConflict: 'booking_id' });
                     
+                    if (invoiceError) {
+                      console.error('Error saving invoice to booking_invoices:', invoiceError);
+                      // Still save locally even if DB fails
+                    }
+                    
                     setSavedInvoices(prev => ({ ...prev, [bookingId]: updatedInvoice }));
+                    console.log('Invoice saved to local state');
                   }
                   
                   setBillModalState({ ...billModalState, booking: updatedInvoice });
