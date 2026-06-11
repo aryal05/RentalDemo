@@ -261,35 +261,67 @@ export default function Invoice({ booking: initialBooking, onSave }: InvoiceProp
     setIsGeneratingPDF(true);
     
     try {
-      // Store original styles
       const element = printRef.current;
-      const originalWidth = element.style.width;
-      const originalMaxWidth = element.style.maxWidth;
-      const originalTransform = element.style.transform;
       
-      // Set fixed width for consistent A4 rendering
+      // Store original classes and styles
+      const originalClassName = element.className;
+      const originalStyle = element.getAttribute('style') || '';
+      
+      // Add PDF-specific class for fixed layout
+      element.classList.add('pdf-capture-mode');
       element.style.width = '794px';
       element.style.maxWidth = '794px';
-      element.style.transform = 'scale(1)';
+      element.style.minWidth = '794px';
       
-      // Wait for styles to apply
-      await new Promise(resolve => setTimeout(resolve, 100));
+      // Force all responsive elements to use desktop layout
+      const responsiveElements = element.querySelectorAll('[class*="sm:"]');
+      const originalClasses: { el: Element; classes: string }[] = [];
+      
+      responsiveElements.forEach((el) => {
+        originalClasses.push({ el, classes: el.className });
+        // Convert sm: classes to base classes
+        const newClasses = el.className
+          .split(' ')
+          .map(cls => {
+            if (cls.startsWith('sm:')) {
+              return cls.replace('sm:', '');
+            }
+            // Remove mobile-only hiding
+            if (cls === 'hidden') return '';
+            return cls;
+          })
+          .filter(Boolean)
+          .join(' ');
+        el.className = newClasses;
+      });
+      
+      // Wait for layout to settle
+      await new Promise(resolve => setTimeout(resolve, 150));
       
       // Capture the invoice as canvas with high quality
       const canvas = await html2canvas(element, {
-        scale: 2, // Higher scale for better quality
+        scale: 2,
         useCORS: true,
         allowTaint: true,
         backgroundColor: '#ffffff',
         logging: false,
         width: 794,
         windowWidth: 794,
+        onclone: (clonedDoc) => {
+          const clonedElement = clonedDoc.querySelector('.print-invoice-container');
+          if (clonedElement) {
+            (clonedElement as HTMLElement).style.width = '794px';
+            (clonedElement as HTMLElement).style.maxWidth = '794px';
+          }
+        }
       });
       
-      // Restore original styles
-      element.style.width = originalWidth;
-      element.style.maxWidth = originalMaxWidth;
-      element.style.transform = originalTransform;
+      // Restore original classes
+      originalClasses.forEach(({ el, classes }) => {
+        el.className = classes;
+      });
+      element.className = originalClassName;
+      element.setAttribute('style', originalStyle);
       
       // Create PDF with A4 dimensions
       const pdf = new jsPDF({
@@ -419,27 +451,27 @@ export default function Invoice({ booking: initialBooking, onSave }: InvoiceProp
         className="max-w-[794px] mx-auto bg-white p-3 sm:p-4 shadow-lg print:shadow-none print:p-3 print:max-w-none overflow-x-auto print-invoice-container"
         style={{ fontFamily: '"DM Mono", monospace', colorScheme: 'light' }}
       >
-        <div className="flex flex-wrap justify-between items-center text-[9px] text-gray-500 mb-2 border-b border-gray-200 pb-1 gap-2">
-          <div className="flex flex-wrap gap-2 sm:gap-3">
+        <div className="flex justify-between items-center text-[9px] text-gray-500 mb-2 border-b border-gray-200 pb-1 gap-2">
+          <div className="flex gap-3">
             <span>{COMPANY.website}</span>
-            <span className="hidden sm:inline">{COMPANY.email}</span>
+            <span>{COMPANY.email}</span>
             <span>{COMPANY.phone}</span>
           </div>
         </div>
 
-        <div className="flex flex-col sm:flex-row justify-between items-start mb-3 gap-2">
+        <div className="flex justify-between items-start mb-3 gap-2">
           <div className="flex items-start gap-2">
-            <InvoiceLogo className="w-10 h-10 sm:w-12 sm:h-12" />
+            <InvoiceLogo className="w-12 h-12" />
             <div>
-              <h1 className="text-base sm:text-lg font-black uppercase tracking-tight text-gray-900">{COMPANY.name}</h1>
-              <p className="text-[8px] sm:text-[9px] font-semibold text-[#1f7668] tracking-wider">{COMPANY.tagline}</p>
-              <p className="text-[9px] sm:text-[10px] text-gray-600">{COMPANY.address}</p>
+              <h1 className="text-lg font-black uppercase tracking-tight text-gray-900">{COMPANY.name}</h1>
+              <p className="text-[9px] font-semibold text-[#1f7668] tracking-wider">{COMPANY.tagline}</p>
+              <p className="text-[10px] text-gray-600">{COMPANY.address}</p>
             </div>
           </div>
 
-          <div className="text-left sm:text-right w-full sm:w-auto">
+          <div className="text-right">
             <p className="text-[8px] uppercase tracking-widest font-bold text-gray-500 mb-0.5">CAR RENTAL INVOICE</p>
-            <h2 className="text-lg sm:text-xl font-black text-gray-900">{booking.invoiceNumber}</h2>
+            <h2 className="text-xl font-black text-gray-900">{booking.invoiceNumber}</h2>
             <div className="mt-0.5 text-[9px]">
               <p><span className="text-gray-500">Booking Ref:</span> <span className="font-semibold">{booking.bookingRef}</span></p>
               <p><span className="text-gray-500">Issue Date:</span> <span className="font-semibold">{booking.issueDate}</span></p>
@@ -447,7 +479,7 @@ export default function Invoice({ booking: initialBooking, onSave }: InvoiceProp
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-0 mb-3">
+        <div className="grid grid-cols-2 gap-0 mb-3">
           <div className="border border-black p-2">
             <div className="text-[9px] uppercase tracking-widest font-bold bg-gray-100 px-2 py-0.5 -mx-2 -mt-2 mb-1">
               Customer
@@ -499,31 +531,31 @@ export default function Invoice({ booking: initialBooking, onSave }: InvoiceProp
           <div className="text-[9px] uppercase tracking-widest font-bold bg-gray-100 px-2 py-0.5 -mx-2 -mt-2 mb-1">
             Booking Details
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[9px] sm:text-[10px] sm:pr-20">
+          <div className="grid grid-cols-2 gap-2 text-[10px] pr-20">
             <div className="space-y-0">
-              <p><span className="text-gray-500 w-12 sm:w-14 inline-block">Pickup:</span> 
+              <p><span className="text-gray-500 w-14 inline-block">Pickup:</span> 
                 <EditableField value={booking.booking?.pickup} onChange={(v) => updateBooking('booking.pickup', v)} />
               </p>
-              <p><span className="text-gray-500 w-12 sm:w-14 inline-block">Drop-off:</span> 
+              <p><span className="text-gray-500 w-14 inline-block">Drop-off:</span> 
                 <EditableField value={booking.booking?.dropoff} onChange={(v) => updateBooking('booking.dropoff', v)} />
               </p>
-              <p><span className="text-gray-500 w-12 sm:w-14 inline-block">Location:</span> 
+              <p><span className="text-gray-500 w-14 inline-block">Location:</span> 
                 <EditableField value={booking.booking?.location} onChange={(v) => updateBooking('booking.location', v)} />
               </p>
-              <p><span className="text-gray-500 w-12 sm:w-14 inline-block">Purpose:</span> 
+              <p><span className="text-gray-500 w-14 inline-block">Purpose:</span> 
                 <EditableField value={booking.booking?.purpose} onChange={(v) => updateBooking('booking.purpose', v)} />
               </p>
             </div>
             <div className="space-y-0">
-              <p><span className="text-gray-500 w-16 sm:w-18 inline-block">Drive Type:</span> 
+              <p><span className="text-gray-500 w-18 inline-block">Drive Type:</span> 
                 <EditableField value={booking.booking?.driveType} onChange={(v) => updateBooking('booking.driveType', v)} />
               </p>
-              <p><span className="text-gray-500 w-16 sm:w-18 inline-block">Rental Type:</span> 
+              <p><span className="text-gray-500 w-18 inline-block">Rental Type:</span> 
                 <EditableField value={booking.booking?.rentalType} onChange={(v) => updateBooking('booking.rentalType', v)} />
               </p>
             </div>
           </div>
-          <div className="sm:absolute sm:right-2 sm:top-1/2 sm:-translate-y-1/2 text-center mt-2 sm:mt-0">
+          <div className="absolute right-2 top-1/2 -translate-y-1/2 text-center">
             <QRCodeSVG 
               value={`https://asselfdrive.com/bill/${booking.bookingRef || booking.invoiceNumber}`} 
               size={50} 
@@ -608,12 +640,12 @@ export default function Invoice({ booking: initialBooking, onSave }: InvoiceProp
           )}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-0 mb-3">
+        <div className="grid grid-cols-2 gap-0 mb-3">
           <div className="border border-black p-2">
             <div className="text-[9px] uppercase tracking-widest font-bold bg-gray-100 px-2 py-0.5 -mx-2 -mt-2 mb-1">
               Payment
             </div>
-            <div className="space-y-0 text-[9px] sm:text-[10px]">
+            <div className="space-y-0 text-[10px]">
               <div className="flex items-center gap-1">
                 <span className="text-gray-500 w-12">Status:</span>
                 {editMode ? (
@@ -646,8 +678,8 @@ export default function Invoice({ booking: initialBooking, onSave }: InvoiceProp
             </div>
           </div>
 
-          <div className="border border-black border-t-0 sm:border-t sm:border-l-0 p-2">
-            <div className="space-y-0 text-[9px] sm:text-[10px]">
+          <div className="border border-black border-l-0 p-2">
+            <div className="space-y-0 text-[10px]">
               <div className="flex justify-between">
                 <span className="text-gray-600">Subtotal</span>
                 <span className="font-medium">{formatRs(subtotal)}</span>
@@ -673,24 +705,24 @@ export default function Invoice({ booking: initialBooking, onSave }: InvoiceProp
               </div>
               
               <div className="mt-1 pt-1 border-t border-dashed border-gray-400 space-y-0">
-                <div className="flex justify-between text-[9px] sm:text-[10px]">
+                <div className="flex justify-between text-[10px]">
                   <span className="text-gray-600">Amount Paid</span>
                   <span className="font-medium text-emerald-600">{formatRs(paidAmount)}</span>
                 </div>
                 {remaining > 0 && (
-                  <div className="flex justify-between text-[9px] sm:text-[10px] font-bold text-red-600">
+                  <div className="flex justify-between text-[10px] font-bold text-red-600">
                     <span>Balance Due</span>
                     <span>{formatRs(remaining)}</span>
                   </div>
                 )}
                 {remaining === 0 && paidAmount > 0 && (
-                  <div className="flex justify-between text-[9px] sm:text-[10px] font-bold text-emerald-600">
+                  <div className="flex justify-between text-[10px] font-bold text-emerald-600">
                     <span>Status</span>
                     <span>PAID IN FULL</span>
                   </div>
                 )}
                 {remaining === 0 && paidAmount === 0 && (
-                  <div className="flex justify-between text-[9px] sm:text-[10px] font-bold text-amber-600">
+                  <div className="flex justify-between text-[10px] font-bold text-amber-600">
                     <span>Status</span>
                     <span>BALANCE DUE: {formatRs(grandTotal)}</span>
                   </div>
@@ -704,14 +736,14 @@ export default function Invoice({ booking: initialBooking, onSave }: InvoiceProp
           <div className="text-[8px] uppercase tracking-widest font-bold bg-gray-100 px-2 py-0.5 -mx-2 -mt-2 mb-1">
             Terms & Conditions
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-0 text-[8px] leading-tight">
+          <div className="grid grid-cols-2 gap-x-3 gap-y-0 text-[8px] leading-tight">
             {TERMS.map((term, idx) => (
               <p key={idx}>{idx + 1}. {term}</p>
             ))}
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4 items-end">
+        <div className="grid grid-cols-2 gap-4 mt-4 items-end">
           <div className="text-center pb-1">
             <div className="border-b-2 border-black w-36 mx-auto mb-1"></div>
             <p className="text-[10px] font-semibold">Received by (Customer)</p>
@@ -726,6 +758,34 @@ export default function Invoice({ booking: initialBooking, onSave }: InvoiceProp
 
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500;700&display=swap');
+        
+        /* PDF Capture Mode - force desktop layout */
+        .pdf-capture-mode {
+          width: 794px !important;
+          max-width: 794px !important;
+          min-width: 794px !important;
+        }
+        
+        .pdf-capture-mode .grid-cols-1 {
+          grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        }
+        
+        .pdf-capture-mode .flex-col {
+          flex-direction: row !important;
+        }
+        
+        .pdf-capture-mode .hidden {
+          display: inline !important;
+        }
+        
+        .pdf-capture-mode .border-l-0 {
+          border-left-width: 0 !important;
+        }
+        
+        .pdf-capture-mode .border-t-0 {
+          border-top-width: 1px !important;
+          border-left-width: 0 !important;
+        }
         
         @media print {
           @page { 
