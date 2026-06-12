@@ -138,12 +138,13 @@ export const validateDateRange = (startDate: string, endDate: string): { valid: 
 
 /**
  * Calculate end date based on start date and duration
+ * Duration is inclusive count (e.g., 3 days means start, start+1, start+2)
  */
 export const calculateEndDate = (startDate: string, durationDays: number): string => {
   if (!startDate || durationDays < 1) return '';
   
   const start = new Date(startDate);
-  start.setDate(start.getDate() + durationDays);
+  start.setDate(start.getDate() + durationDays - 1);
   
   return start.toISOString().split('T')[0];
 };

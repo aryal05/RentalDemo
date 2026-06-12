@@ -123,7 +123,7 @@ export async function updateInvoiceStatus(id: string, status: string) {
 
 // Auto-create invoice from booking
 export async function createInvoiceFromBooking(booking: any) {
-  const rentalDays = booking.rental_duration || Math.ceil((new Date(booking.end_date).getTime() - new Date(booking.start_date).getTime()) / 86400000) || 1;
+  const rentalDays = booking.rental_duration || Math.ceil((new Date(booking.end_date).getTime() - new Date(booking.start_date).getTime()) / 86400000) + 1 || 1;
   const dailyRate = Number(booking.daily_rate || booking.total_amount / rentalDays || 0);
   const rentalCharges = dailyRate * rentalDays;
 

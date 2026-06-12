@@ -68,7 +68,7 @@ function BookingContent() {
     checkAvailability(vehicleId, startDate, endDate).then(setAvailable).catch(() => setAvailable(null));
   }, [vehicleId, startDate, endDate]);
 
-  const days = startDate && endDate ? Math.max(1, Math.ceil((Number(new Date(endDate)) - Number(new Date(startDate))) / 86400000)) : 0;
+  const days = startDate && endDate ? Math.max(1, Math.ceil((Number(new Date(endDate)) - Number(new Date(startDate))) / 86400000) + 1) : 0;
   const quote = vehicle && days > 0 ? calculateQuote({ pricePerDay: vehicle.pricePerDay, days, discountPercent: discountPercent, discountAmount: discountAmount, discountType: discountType }) : null;
 
   const handleApplyCoupon = async () => {

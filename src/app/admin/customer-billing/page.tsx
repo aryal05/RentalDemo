@@ -160,7 +160,7 @@ export default function CustomerBilling() {
 
   const openInvoice = async (booking: any, customer: any) => {
     const days = booking.start_date && booking.end_date 
-      ? Math.max(1, Math.ceil((new Date(booking.end_date).getTime() - new Date(booking.start_date).getTime()) / 86400000)) 
+      ? Math.max(1, Math.ceil((new Date(booking.end_date).getTime() - new Date(booking.start_date).getTime()) / 86400000) + 1) 
       : 1;
     const ratePerDay = days > 0 ? (booking.base_amount || booking.total_amount || 0) / days : 0;
     

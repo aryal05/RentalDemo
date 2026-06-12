@@ -404,22 +404,22 @@ export default function VendorEnquiry() {
                 Terms & Conditions
               </h2>
               <div className="space-y-3 text-sm text-slate-600 dark:text-slate-300">
-                <p>â€¢ Valid driving license required for self-drive rentals.</p>
-                <p>â€¢ Vehicle is for personal use only. Commercial, public or rental use prohibited.</p>
-                <p>â€¢ No illegal activities, off-road driving, or racing allowed.</p>
-                <p>â€¢ Renter is liable for all traffic fines and violations.</p>
-                <p>â€¢ Renter responsible for damages due to negligence or reckless driving.</p>
-                <p>â€¢ In case of breakdown or accident, inform company immediately.</p>
-                <p>â€¢ Damages not covered by insurance must be paid by renter.</p>
-                <p>â€¢ In case of damage or accident, rental charges apply for repair.</p>
-                <p>â€¢ If renter fails to pay dues, company may recover via security cheque.</p>
-                <p>â€¢ If renter is unreachable after accident, company may use security cheque.</p>
-                <p>â€¢ Extension/cancellation must be informed 24 hrs prior. Late penalty: NPR 500/hour.</p>
-                <p>â€¢ NPR 1,000 cleaning fee applies for excessively dirty vehicle.</p>
-                <p>â€¢ Advance payment confirms booking. Cancellation charges apply.</p>
-                <p>â€¢ Vehicle must be returned with same fuel level; otherwise charges apply.</p>
-                <p>â€¢ Vehicle must be returned by 7:00 PM. Late fee: NPR 800/hour.</p>
-                <p>â€¢ Next day processing at 7:00 AM.</p>
+                <p>• Valid driving license required for self-drive rentals.</p>
+                <p>• Vehicle is for personal use only. Commercial, public or rental use prohibited.</p>
+                <p>• No illegal activities, off-road driving, or racing allowed.</p>
+                <p>• Renter is liable for all traffic fines and violations.</p>
+                <p>• Renter responsible for damages due to negligence or reckless driving.</p>
+                <p>• In case of breakdown or accident, inform company immediately.</p>
+                <p>• Damages not covered by insurance must be paid by renter.</p>
+                <p>• In case of damage or accident, rental charges apply for repair.</p>
+                <p>• If renter fails to pay dues, company may recover via security cheque.</p>
+                <p>• If renter is unreachable after accident, company may use security cheque.</p>
+                <p>• Extension/cancellation must be informed 24 hrs prior. Late penalty: NPR 500/hour.</p>
+                <p>• NPR 1,000 cleaning fee applies for excessively dirty vehicle.</p>
+                <p>• Advance payment confirms booking. Cancellation charges apply.</p>
+                <p>• Vehicle must be returned with same fuel level; otherwise charges apply.</p>
+                <p>• Vehicle must be returned by 7:00 PM. Late fee: NPR 800/hour.</p>
+                <p>• Next day processing at 7:00 AM.</p>
               </div>
             </div>
           </div>

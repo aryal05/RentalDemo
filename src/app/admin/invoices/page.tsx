@@ -100,7 +100,7 @@ export default function Invoices() {
       updates.booking_id = bk.id;
       updates.pickup_date = bk.start_date;
       updates.return_date = bk.end_date;
-      const days = bk.start_date && bk.end_date ? Math.max(1, Math.ceil((new Date(bk.end_date).getTime() - new Date(bk.start_date).getTime()) / 86400000)) : 1;
+      const days = bk.start_date && bk.end_date ? Math.max(1, Math.ceil((new Date(bk.end_date).getTime() - new Date(bk.start_date).getTime()) / 86400000) + 1) : 1;
       updates.rental_duration = days;
     }
     const nf = { ...form, ...updates };
@@ -161,7 +161,7 @@ export default function Invoices() {
     const bk = customerBookings.find((x: any) => x.id === bookingId);
     if (bk) {
       const veh = bk.vehicles;
-      const days = bk.start_date && bk.end_date ? Math.max(1, Math.ceil((new Date(bk.end_date).getTime() - new Date(bk.start_date).getTime()) / 86400000)) : 1;
+      const days = bk.start_date && bk.end_date ? Math.max(1, Math.ceil((new Date(bk.end_date).getTime() - new Date(bk.start_date).getTime()) / 86400000) + 1) : 1;
       const nf = { ...form, booking_id: bk.id, vehicle_id: bk.vehicle_id, vehicle_name: veh?.name || '', vehicle_reg_no: veh?.vehicle_number || '', daily_rate: veh?.price_per_day || 0, pickup_date: bk.start_date, return_date: bk.end_date, rental_duration: days };
       setForm({ ...nf, ...calcTotals(nf) });
     }

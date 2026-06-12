@@ -290,7 +290,7 @@ export default function AdminBookings() {
       }
       
       const selectedVehicle = vehicles.find((v: any) => v.id === createForm.vehicle_id);
-      const days = Math.max(1, Math.ceil((Number(new Date(createForm.end_date)) - Number(new Date(createForm.start_date))) / (1000 * 60 * 60 * 24)));
+      const days = Math.max(1, Math.ceil((Number(new Date(createForm.end_date)) - Number(new Date(createForm.start_date))) / (1000 * 60 * 60 * 24)) + 1);
       const pricePerDay = Number(selectedVehicle?.price_per_day || selectedVehicle?.pricePerDay || selectedVehicle?.price || 0);
       const base = pricePerDay * days;
       const serviceFee = Math.round(base * 0.1);
@@ -555,7 +555,7 @@ export default function AdminBookings() {
     } catch {}
 
     const days = b.start_date && b.end_date 
-      ? Math.max(1, Math.ceil((Number(new Date(b.end_date)) - Number(new Date(b.start_date))) / 86400000)) 
+      ? Math.max(1, Math.ceil((Number(new Date(b.end_date)) - Number(new Date(b.start_date))) / 86400000) + 1) 
       : 1;
     const ratePerDay = days > 0 ? Number(b.base_amount || b.total_amount || 0) / days : 0;
     
