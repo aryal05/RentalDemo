@@ -413,7 +413,16 @@ function PaymentContent() {
                 </div>
               </div>
 
-              <button onClick={() => router.push('/')} type="button" className="w-full rounded-full border border-[#d0dbd6] bg-white px-4 py-2.5 text-[13px] font-semibold text-[#264447] transition hover:-translate-y-[1px] hover:bg-[#f3f8f6]">Cancel and go home</button>
+              <button onClick={async () => {
+                if (booking && booking.status === 'pending') {
+                  try {
+                    await supabase.from('bookings').update({ status: 'cancelled' }).eq('id', booking.id);
+                  } catch (err) {
+                    console.error('Failed to cancel booking:', err);
+                  }
+                }
+                router.push('/');
+              }} type="button" className="w-full rounded-full border border-[#d0dbd6] bg-white px-4 py-2.5 text-[13px] font-semibold text-[#264447] transition hover:-translate-y-[1px] hover:bg-[#f3f8f6]">Cancel and go home</button>
             </aside>
           </div>
         )}

@@ -5,7 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { getVehicleBySlug, getVehicleImages } from '@/services/vehicle-catalog.service';
 import { calculateQuote, validatePromoCode } from '@/services/booking.service';
-import { calculateEndDate, validateNotPastDate } from '@/lib/validations';
+import { calculateEndDate, validateNotPastDate, calculateAutoDiscount } from '@/lib/validations';
 import Header from '@/components/layout/Header';
 import Footer from '@/components/layout/Footer';
 
@@ -65,9 +65,20 @@ export default function VehicleDetails() {
       .finally(() => setLoading(false));
   }, [slug]);
 
+  // Auto-adjust end date if it's in the past relative to pickup date
+  useEffect(() => {
+    if (pickupDate && endDate && new Date(endDate) < new Date(pickupDate)) {
+      const newEndDate = new Date(pickupDate);
+      newEndDate.setDate(newEndDate.getDate() + 1);
+      setEndDate(newEndDate.toISOString().split('T')[0]);
+    }
+  }, [pickupDate]);
+
   const today = new Date().toISOString().split('T')[0];
   const calculatedDays = pickupDate && endDate ? Math.max(1, Math.ceil((Number(new Date(endDate)) - Number(new Date(pickupDate))) / 86400000) + 1) : duration;
-  const quote = vehicle && calculatedDays > 0 ? calculateQuote({ pricePerDay: vehicle.pricePerDay, days: calculatedDays, discountPercent: discountPercent, discountAmount: discountAmount, discountType: discountType }) : null;
+  const autoDiscount = calculateAutoDiscount(calculatedDays);
+  const finalDiscountAmount = Math.max(discountAmount, autoDiscount);
+  const quote = vehicle && calculatedDays > 0 ? calculateQuote({ pricePerDay: vehicle.pricePerDay, days: calculatedDays, discountPercent: discountPercent, discountAmount: finalDiscountAmount, discountType: discountType }) : null;
 
   const handleApplyCoupon = async () => {
     if (!couponCode.trim()) return;
@@ -281,7 +292,24 @@ export default function VehicleDetails() {
               </div>
               <div className="space-y-1.5 sm:space-y-2 text-[11px] sm:text-[12px] lg:text-[13px]">
                 <div className="flex items-center justify-between"><span className="text-[#4a6569]">Base Amount</span><span className="font-semibold text-[#214346]">NPR {(quote?.base || 0).toLocaleString()}</span></div>
-                <div className="flex items-center justify-between"><span className="text-[#4a6569]">Discount</span><span className="font-semibold text-[#1f6a55]">-NPR {(quote?.discountAmount || 0).toLocaleString()}</span></div>
+                {autoDiscount > 0 && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-[#4a6569]">Duration Discount</span>
+                    <span className="font-semibold text-[#1f6a55]">-NPR {autoDiscount.toLocaleString()}</span>
+                  </div>
+                )}
+                {discountAmount > 0 && discountAmount !== autoDiscount && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-[#4a6569]">Coupon Discount</span>
+                    <span className="font-semibold text-[#1f6a55]">-NPR {discountAmount.toLocaleString()}</span>
+                  </div>
+                )}
+                {(quote?.discountAmount || 0) > 0 && (
+                  <div className="flex items-center justify-between border-t border-[#e3ece8] pt-1.5">
+                    <span className="text-[#4a6569] font-semibold">Total Discount</span>
+                    <span className="font-bold text-[#1f6a55]">-NPR {(quote?.discountAmount || 0).toLocaleString()}</span>
+                  </div>
+                )}
               </div>
               <div className="mt-3 sm:mt-4 flex items-center justify-between rounded-lg sm:rounded-xl border border-[#f0cfb6] bg-[#fff6ef] px-2 py-1 sm:px-2.5 sm:py-1.5 lg:px-3 lg:py-2">
                 <span className="text-[11px] sm:text-[12px] lg:text-[13px] font-semibold text-[#7f4c22]">Estimated Total</span>

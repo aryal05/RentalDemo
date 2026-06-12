@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { getVehicleById } from '@/services/vehicle-catalog.service';
 import { createBooking, calculateQuote, checkAvailability, validatePromoCode } from '@/services/booking.service';
-import { validateNepalPhone, validateEmail, validateName, validateNotPastDate, validateDateRange, validateLocation } from '@/lib/validations';
+import { validateNepalPhone, validateEmail, validateName, validateNotPastDate, validateDateRange, validateLocation, calculateAutoDiscount } from '@/lib/validations';
 import { useToast } from '@/components/Toast';
 import Header from '@/components/layout/Header';
 import Footer from '@/components/layout/Footer';
@@ -68,8 +68,19 @@ function BookingContent() {
     checkAvailability(vehicleId, startDate, endDate).then(setAvailable).catch(() => setAvailable(null));
   }, [vehicleId, startDate, endDate]);
 
+  // Auto-adjust end date if it's in the past relative to start date
+  useEffect(() => {
+    if (startDate && endDate && new Date(endDate) < new Date(startDate)) {
+      const newEndDate = new Date(startDate);
+      newEndDate.setDate(newEndDate.getDate() + 1);
+      setEndDate(newEndDate.toISOString().split('T')[0]);
+    }
+  }, [startDate]);
+
   const days = startDate && endDate ? Math.max(1, Math.ceil((Number(new Date(endDate)) - Number(new Date(startDate))) / 86400000) + 1) : 0;
-  const quote = vehicle && days > 0 ? calculateQuote({ pricePerDay: vehicle.pricePerDay, days, discountPercent: discountPercent, discountAmount: discountAmount, discountType: discountType }) : null;
+  const autoDiscount = calculateAutoDiscount(days);
+  const finalDiscountAmount = Math.max(discountAmount, autoDiscount);
+  const quote = vehicle && days > 0 ? calculateQuote({ pricePerDay: vehicle.pricePerDay, days, discountPercent: discountPercent, discountAmount: finalDiscountAmount, discountType: discountType }) : null;
 
   const handleApplyCoupon = async () => {
     setCouponMsg('');
@@ -331,7 +342,18 @@ function BookingContent() {
                 <div className="mt-3 space-y-2 text-[13px] text-[#3d5f61]">
                   <div className="flex items-center justify-between"><span>Duration</span><span className="font-semibold text-[#24484b]">{days} days</span></div>
                   <div className="flex items-center justify-between"><span>Base</span><span className="font-semibold text-[#24484b]">NPR {(quote?.base || 0).toLocaleString()}</span></div>
-                  <div className="flex items-center justify-between"><span>Discount</span><span className="font-semibold text-[#16a34a]">-NPR {(quote?.discountAmount || 0).toLocaleString()}</span></div>
+                  {autoDiscount > 0 && (
+                    <div className="flex items-center justify-between"><span>Duration Discount</span><span className="font-semibold text-[#16a34a]">-NPR {autoDiscount.toLocaleString()}</span></div>
+                  )}
+                  {discountAmount > 0 && discountAmount !== autoDiscount && (
+                    <div className="flex items-center justify-between"><span>Coupon Discount</span><span className="font-semibold text-[#16a34a]">-NPR {discountAmount.toLocaleString()}</span></div>
+                  )}
+                  {(quote?.discountAmount || 0) > 0 && (
+                    <div className="flex items-center justify-between border-t border-[#e3ece8] pt-2">
+                      <span className="font-semibold">Total Discount</span>
+                      <span className="font-bold text-[#16a34a]">-NPR {(quote?.discountAmount || 0).toLocaleString()}</span>
+                    </div>
+                  )}
                 </div>
                 <div className="booking-total-pill mt-4 rounded-2xl border border-[#f2d3bb] bg-[#fff6ef] px-3 py-2.5">
                   <div className="flex items-center justify-between text-[13px] font-semibold text-[#7f4c22]">

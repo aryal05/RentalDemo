@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { calculateAutoDiscount } from '@/lib/validations';
 
 // Safe query wrapper for tables that may not exist
 const safeQuery = async (queryFn: () => Promise<any>, fallback: any = null) => {
@@ -126,6 +127,8 @@ export async function createInvoiceFromBooking(booking: any) {
   const rentalDays = booking.rental_duration || Math.ceil((new Date(booking.end_date).getTime() - new Date(booking.start_date).getTime()) / 86400000) + 1 || 1;
   const dailyRate = Number(booking.daily_rate || booking.total_amount / rentalDays || 0);
   const rentalCharges = dailyRate * rentalDays;
+  const autoDiscount = calculateAutoDiscount(rentalDays);
+  const discountAmount = Number(booking.discount_amount || autoDiscount);
 
   const payload = {
     booking_id: booking.id,
@@ -145,7 +148,7 @@ export async function createInvoiceFromBooking(booking: any) {
     daily_rate: dailyRate,
     rental_charges: rentalCharges,
     additional_charges: Number(booking.additional_charges || 0),
-    discount_amount: Number(booking.discount_amount || 0),
+    discount_amount: discountAmount,
     tax_rate: 13,
     status: 'pending',
   };

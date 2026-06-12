@@ -150,6 +150,20 @@ export const calculateEndDate = (startDate: string, durationDays: number): strin
 };
 
 /**
+ * Calculate automatic flat discount based on booking duration
+ * 30+ days = 35,000
+ * 15+ days = 15,000
+ * 7+ days = 5,000
+ * Otherwise = 0
+ */
+export const calculateAutoDiscount = (days: number): number => {
+  if (days >= 30) return 35000;
+  if (days >= 15) return 15000;
+  if (days >= 7) return 5000;
+  return 0;
+};
+
+/**
  * Format phone number for Nepal (add spaces for readability)
  */
 export const formatNepalPhone = (phone: string): string => {

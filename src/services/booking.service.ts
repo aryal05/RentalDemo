@@ -1,4 +1,5 @@
 import supabase from '@/lib/supabase';
+import { sendBookingConfirmationEmail, sendBookingConfirmedEmail, sendAfterTripEmail } from './email.service';
 
 export interface QuoteResult {
   base: number;
@@ -27,7 +28,8 @@ export function calculateQuote({
   const subtotal = base;
   
   let finalDiscountAmount = 0;
-  if (discountType === 'npr_amount' && discountAmount > 0) {
+  // Apply flat discount amount if provided (for automatic duration discounts)
+  if (discountAmount > 0) {
     finalDiscountAmount = Math.min(discountAmount, subtotal);
   } else if (discountPercent > 0) {
     finalDiscountAmount = Math.round(subtotal * (discountPercent / 100));
@@ -43,7 +45,7 @@ export async function checkAvailability(vehicleId: string, startDate: string, en
     .from('bookings')
     .select('id')
     .eq('vehicle_id', vehicleId)
-    .in('status', ['confirmed', 'pending', 'active'])
+    .in('status', ['confirmed', 'active'])
     .or(`and(start_date.lte.${endDate},end_date.gte.${startDate})`);
 
   if (error) throw error;
@@ -196,6 +198,25 @@ export async function createBooking(payload: any) {
     });
   } catch (_) {}
 
+  // Send booking confirmation email
+  if (payload.customer_email && data) {
+    try {
+      // Fetch vehicle details for email
+      const { data: vehicle } = await supabase
+        .from('vehicles')
+        .select('name, brand, model')
+        .eq('id', payload.vehicle_id)
+        .single();
+      
+      if (vehicle) {
+        await sendBookingConfirmationEmail({ ...data, customer_name: payload.customer_name }, vehicle);
+      }
+    } catch (emailError) {
+      console.error('Failed to send booking confirmation email:', emailError);
+      // Don't throw error - email failure shouldn't block booking
+    }
+  }
+
   return data;
 }
 
@@ -214,9 +235,30 @@ export async function updateBookingStatus(bookingId: string, status: string, met
     .from('bookings')
     .update({ status, ...metadata, updated_at: new Date().toISOString() })
     .eq('id', bookingId)
-    .select()
+    .select('*, vehicles(name, brand, model)')
     .single();
   if (error) throw error;
+  
+  // Send confirmation email when booking is confirmed by admin
+  if (status === 'confirmed' && data?.customer_email) {
+    try {
+      const vehicle = data.vehicles || { name: 'Vehicle', brand: '', model: '' };
+      await sendBookingConfirmedEmail(data, vehicle);
+    } catch (emailError) {
+      console.error('Failed to send booking confirmed email:', emailError);
+    }
+  }
+  
+  // Send after trip email when booking is completed
+  if (status === 'completed' && data?.customer_email) {
+    try {
+      const vehicle = data.vehicles || { name: 'Vehicle', brand: '', model: '' };
+      await sendAfterTripEmail(data, vehicle);
+    } catch (emailError) {
+      console.error('Failed to send after trip email:', emailError);
+    }
+  }
+  
   return data;
 }
 

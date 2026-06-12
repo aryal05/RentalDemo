@@ -3,10 +3,11 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
-import { validateNepalPhone, validateEmail, validateName, validateLocation, validateNotPastDate, validateDateRange } from '@/lib/validations';
+import { validateNepalPhone, validateEmail, validateName, validateLocation, validateNotPastDate, validateDateRange, calculateAutoDiscount } from '@/lib/validations';
 import { useToast } from '@/components/Toast';
 import Invoice from '@/components/Invoice';
 import VehicleInspection from '@/components/admin/VehicleInspection';
+import { sendBookingConfirmedEmail, sendBookingConfirmationEmail } from '@/services/email.service';
 
 const panel = 'rounded-2xl border border-[rgba(24,34,39,0.12)] bg-white/85 shadow-soft backdrop-blur-sm dark:border-white/10 dark:bg-white/5 dark:shadow-none';
 const heading = 'text-[20px] font-extrabold tracking-[-0.02em]';
@@ -293,8 +294,9 @@ export default function AdminBookings() {
       const days = Math.max(1, Math.ceil((Number(new Date(createForm.end_date)) - Number(new Date(createForm.start_date))) / (1000 * 60 * 60 * 24)) + 1);
       const pricePerDay = Number(selectedVehicle?.price_per_day || selectedVehicle?.pricePerDay || selectedVehicle?.price || 0);
       const base = pricePerDay * days;
+      const autoDiscount = calculateAutoDiscount(days);
       const serviceFee = 0;
-      const total = base;
+      const total = base - autoDiscount;
       
       // Combine pickup/dropoff locations with notes
       const combinedNotes = [
@@ -331,7 +333,7 @@ export default function AdminBookings() {
         service_fee: serviceFee,
         total_amount: total,
         tax_amount: 0,
-        discount_amount: 0,
+        discount_amount: autoDiscount,
         paid_amount: Number(createForm.paid_amount || 0),
         is_paid: Number(createForm.paid_amount || 0) >= total,
         remaining_amount: total - Number(createForm.paid_amount || 0),
@@ -872,6 +874,27 @@ export default function AdminBookings() {
                 </button>
                 <button onClick={() => { setInspectionBooking(b); setShowInspection(true); }} className="inline-flex items-center gap-1 rounded-xl border border-blue-300 bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-700 transition hover:bg-blue-100 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-300">
                   <span className="material-symbols-outlined text-[16px]">checklist</span> Inspection
+                </button>
+                <button onClick={async () => {
+                  if (!b.customer_email) {
+                    toast.error('No email address for this customer');
+                    return;
+                  }
+                  try {
+                    const vehicle = b.vehicles || { name: 'Vehicle', brand: '', model: '' };
+                    if (b.status === 'confirmed') {
+                      await sendBookingConfirmedEmail(b, vehicle);
+                      toast.success('Booking confirmation email sent successfully');
+                    } else {
+                      await sendBookingConfirmationEmail(b, vehicle);
+                      toast.success('Booking received email sent successfully');
+                    }
+                  } catch (error) {
+                    console.error('Failed to send email:', error);
+                    toast.error('Failed to send email');
+                  }
+                }} className="inline-flex items-center gap-1 rounded-xl border border-purple-300 bg-purple-50 px-3 py-2 text-sm font-semibold text-purple-700 transition hover:bg-purple-100 dark:border-purple-500/30 dark:bg-purple-500/10 dark:text-purple-300">
+                  <span className="material-symbols-outlined text-[16px]">email</span> Resend Email
                 </button>
                 <button onClick={() => openEditModal(b)} className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold transition hover:bg-slate-100 dark:border-white/10 dark:hover:bg-white/10">
                   <span className="material-symbols-outlined text-[16px]">edit</span> Edit Booking
