@@ -66,7 +66,8 @@ export default function VehicleDetails() {
   }, [slug]);
 
   const today = new Date().toISOString().split('T')[0];
-  const quote = vehicle && duration > 0 ? calculateQuote({ pricePerDay: vehicle.pricePerDay, days: duration, discountPercent: discountPercent, discountAmount: discountAmount, discountType: discountType }) : null;
+  const calculatedDays = pickupDate && endDate ? Math.max(1, Math.ceil((Number(new Date(endDate)) - Number(new Date(pickupDate))) / 86400000) + 1) : duration;
+  const quote = vehicle && calculatedDays > 0 ? calculateQuote({ pricePerDay: vehicle.pricePerDay, days: calculatedDays, discountPercent: discountPercent, discountAmount: discountAmount, discountType: discountType }) : null;
 
   const handleApplyCoupon = async () => {
     if (!couponCode.trim()) return;
@@ -225,10 +226,6 @@ export default function VehicleDetails() {
                 <span className="font-semibold text-[#214346]">NPR {(vehicle.pricePerDay || 0).toLocaleString()}</span>
               </div>
               <div className="flex items-center justify-between rounded-lg sm:rounded-xl border border-[#d6e2dd] bg-[#f8fcfa] px-2 py-1.5 sm:px-2.5 sm:py-2 lg:px-3 lg:py-2.5 text-[11px] sm:text-[12px] lg:text-[13px]">
-                <span className="text-[#4a6569]">Service Fee</span>
-                <span className="font-semibold text-[#214346]">5% of base</span>
-              </div>
-              <div className="flex items-center justify-between rounded-lg sm:rounded-xl border border-[#d6e2dd] bg-[#f8fcfa] px-2 py-1.5 sm:px-2.5 sm:py-2 lg:px-3 lg:py-2.5 text-[11px] sm:text-[12px] lg:text-[13px]">
                 <span className="text-[#4a6569]">Tax (VAT)</span>
                 <span className="font-semibold text-[#214346]">13%</span>
               </div>
@@ -284,7 +281,6 @@ export default function VehicleDetails() {
               </div>
               <div className="space-y-1.5 sm:space-y-2 text-[11px] sm:text-[12px] lg:text-[13px]">
                 <div className="flex items-center justify-between"><span className="text-[#4a6569]">Base Amount</span><span className="font-semibold text-[#214346]">NPR {(quote?.base || 0).toLocaleString()}</span></div>
-                <div className="flex items-center justify-between"><span className="text-[#4a6569]">Service Fee</span><span className="font-semibold text-[#214346]">NPR {(quote?.serviceFee || 0).toLocaleString()}</span></div>
                 <div className="flex items-center justify-between"><span className="text-[#4a6569]">Discount</span><span className="font-semibold text-[#1f6a55]">-NPR {(quote?.discountAmount || 0).toLocaleString()}</span></div>
               </div>
               <div className="mt-3 sm:mt-4 flex items-center justify-between rounded-lg sm:rounded-xl border border-[#f0cfb6] bg-[#fff6ef] px-2 py-1 sm:px-2.5 sm:py-1.5 lg:px-3 lg:py-2">

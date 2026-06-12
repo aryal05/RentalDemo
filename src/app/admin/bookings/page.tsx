@@ -293,8 +293,8 @@ export default function AdminBookings() {
       const days = Math.max(1, Math.ceil((Number(new Date(createForm.end_date)) - Number(new Date(createForm.start_date))) / (1000 * 60 * 60 * 24)) + 1);
       const pricePerDay = Number(selectedVehicle?.price_per_day || selectedVehicle?.pricePerDay || selectedVehicle?.price || 0);
       const base = pricePerDay * days;
-      const serviceFee = Math.round(base * 0.1);
-      const total = base + serviceFee;
+      const serviceFee = 0;
+      const total = base;
       
       // Combine pickup/dropoff locations with notes
       const combinedNotes = [
@@ -750,7 +750,6 @@ export default function AdminBookings() {
                 <Field label="Payment" value={isPaid ? 'Yes' : 'No'} />
                 <Field label="Total" value={fmtNpr(b.total_amount)} />
                 <Field label="Base Amount" value={fmtNpr(b.base_amount)} />
-                {Number(b.service_fee) > 0 && <Field label="Service Fee" value={fmtNpr(b.service_fee)} />}
                 {Number(b.tax_amount) > 0 && <Field label="Tax" value={fmtNpr(b.tax_amount)} />}
                 {Number(b.discount_amount) > 0 && <Field label="Discount" value={fmtNpr(b.discount_amount)} />}
                 {b.coupon_code && <Field label="Coupon Code" value={b.coupon_code} />}

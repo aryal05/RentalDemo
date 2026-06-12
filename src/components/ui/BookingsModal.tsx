@@ -176,7 +176,6 @@ export default function BookingsModal({ open, onClose }: { open: boolean; onClos
                   </div>
                   <div className="space-y-1 text-[#6d5b4d] dark:text-[#f2d8c3]">
                     <p className="flex justify-between"><span>Base Amount</span><span>{fmt(active.base_amount)}</span></p>
-                    <p className="flex justify-between"><span>Service Fee</span><span>{fmt(active.service_fee)}</span></p>
                     <p className="flex justify-between"><span>Tax</span><span>{fmt(active.tax_amount)}</span></p>
                     {active.discount_amount > 0 && <p className="flex justify-between"><span>Discount</span><span>-{fmt(active.discount_amount)}</span></p>}
                   </div>
