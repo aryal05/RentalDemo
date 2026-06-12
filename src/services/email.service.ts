@@ -353,6 +353,8 @@ export async function getBeforeTripReminderEmail(booking: any, vehicle: any) {
             
             <p>If you need to make any changes to your booking, please contact us as soon as possible.</p>
             
+            <p>Thank you for choosing <strong>A S Self Drive</strong>!</p>
+            
             <div class="company-info">
               <h3><strong>${company.company_name}</strong></h3>
               <p><strong>${company.tagline}</strong></p>
@@ -410,7 +412,7 @@ export async function getAfterTripEmail(booking: any, vehicle: any) {
           </div>
           <div class="content">
             <p>Dear ${booking.customer_name},</p>
-            <p>Thank you for choosing Self Car Rental for your recent trip. We hope you had a wonderful experience with our service.</p>
+            <p>Thank you for choosing <strong>A S Self Drive</strong> for your recent trip. We hope you had a wonderful experience with our service.</p>
             
             <div class="thank-you">
               Trip Completed
