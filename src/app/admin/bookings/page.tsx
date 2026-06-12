@@ -87,6 +87,7 @@ export default function AdminBookings() {
   const [detail, setDetail] = useState<any>(null);
   const [paymentDetail, setPaymentDetail] = useState<any>(null);
   const [receiptUrl, setReceiptUrl] = useState<string | null>(null);
+  const [emailSent, setEmailSent] = useState<Set<string>>(new Set());
   const [showEdit, setShowEdit] = useState(false);
   const [editForm, setEditForm] = useState<any>({});
   const [saving, setSaving] = useState(false);
@@ -882,20 +883,54 @@ export default function AdminBookings() {
                   }
                   try {
                     const vehicle = b.vehicles || { name: 'Vehicle', brand: '', model: '' };
-                    if (b.status === 'confirmed') {
-                      await sendBookingConfirmedEmail(b, vehicle);
-                      toast.success('Booking confirmation email sent successfully');
+                    const emailType = b.status === 'confirmed' ? 'booking_confirmed' : 'booking_confirmation';
+                    const response = await fetch('/api/send-email', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ type: emailType, booking: b, vehicle }),
+                    });
+                    const result = await response.json();
+                    if (result.success) {
+                      toast.success('Email sent successfully');
+                      // Mark email as sent for this booking
+                      setEmailSent((prev: Set<string>) => new Set(prev).add(b.id));
                     } else {
-                      await sendBookingConfirmationEmail(b, vehicle);
-                      toast.success('Booking received email sent successfully');
+                      toast.error('Failed to send email');
                     }
                   } catch (error) {
                     console.error('Failed to send email:', error);
                     toast.error('Failed to send email');
                   }
                 }} className="inline-flex items-center gap-1 rounded-xl border border-purple-300 bg-purple-50 px-3 py-2 text-sm font-semibold text-purple-700 transition hover:bg-purple-100 dark:border-purple-500/30 dark:bg-purple-500/10 dark:text-purple-300">
-                  <span className="material-symbols-outlined text-[16px]">email</span> Resend Email
+                  <span className="material-symbols-outlined text-[16px]">email</span> {emailSent.has(b.id) ? 'Resend Email' : 'Send Email'}
                 </button>
+                {b.status === 'completed' && (
+                  <button onClick={async () => {
+                    if (!b.customer_email) {
+                      toast.error('No email address for this customer');
+                      return;
+                    }
+                    try {
+                      const vehicle = b.vehicles || { name: 'Vehicle', brand: '', model: '' };
+                      const response = await fetch('/api/send-email', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ type: 'after_trip', booking: b, vehicle }),
+                      });
+                      const result = await response.json();
+                      if (result.success) {
+                        toast.success('After trip email sent successfully');
+                      } else {
+                        toast.error('Failed to send email');
+                      }
+                    } catch (error) {
+                      console.error('Failed to send after trip email:', error);
+                      toast.error('Failed to send email');
+                    }
+                  }} className="inline-flex items-center gap-1 rounded-xl border border-green-300 bg-green-50 px-3 py-2 text-sm font-semibold text-green-700 transition hover:bg-green-100 dark:border-green-500/30 dark:bg-green-500/10 dark:text-green-300">
+                    <span className="material-symbols-outlined text-[16px]">send</span> Send After Trip Email
+                  </button>
+                )}
                 <button onClick={() => openEditModal(b)} className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold transition hover:bg-slate-100 dark:border-white/10 dark:hover:bg-white/10">
                   <span className="material-symbols-outlined text-[16px]">edit</span> Edit Booking
                 </button>

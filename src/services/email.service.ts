@@ -1,4 +1,5 @@
 import { Resend } from 'resend';
+import { supabase } from '@/lib/supabase';
 
 // Lazy initialization of Resend client to handle missing API key
 let resendClient: Resend | null = null;
@@ -13,6 +14,43 @@ const getResendClient = () => {
 // Default sender email (you need to verify this domain in Resend)
 const FROM_EMAIL = process.env.RESEND_FROM_EMAIL || 'noreply@yourdomain.com';
 
+// Fetch company settings from database
+async function getCompanySettings() {
+  try {
+    const { data: appSettings } = await supabase
+      .from('app_settings')
+      .select('*');
+
+    if (appSettings && appSettings.length > 0) {
+      const settingsMap: Record<string, string> = {};
+      appSettings.forEach((s: any) => {
+        settingsMap[s.key] = s.value;
+      });
+
+      return {
+        company_name: settingsMap.company_name || 'A.S. MOBILITY PVT. LTD.',
+        tagline: settingsMap.company_tagline || 'DRIVE | RENT | TRUST',
+        address: settingsMap.company_address || 'Banasthali, Kathmandu, Nepal',
+        website: settingsMap.company_website || 'www.asselfdrive.com',
+        email: settingsMap.company_email || 'info@asselfdrive.com',
+        phone: settingsMap.company_phone || '+977 970-452-0781',
+      };
+    }
+  } catch (error) {
+    console.error('Failed to fetch company settings:', error);
+  }
+
+  // Return default values if fetch fails
+  return {
+    company_name: 'A.S. MOBILITY PVT. LTD.',
+    tagline: 'DRIVE | RENT | TRUST',
+    address: 'Banasthali, Kathmandu, Nepal',
+    website: 'www.asselfdrive.com',
+    email: 'info@asselfdrive.com',
+    phone: '+977 970-452-0781',
+  };
+}
+
 export interface EmailData {
   to: string;
   subject: string;
@@ -22,8 +60,10 @@ export interface EmailData {
 export async function sendEmail({ to, subject, html }: EmailData) {
   const client = getResendClient();
   
+  console.log('📧 Email sending attempt:', { to, from: FROM_EMAIL, subject });
+  
   if (!client) {
-    console.warn('RESEND_API_KEY not configured. Email sending skipped.');
+    console.warn('❌ RESEND_API_KEY not configured. Email sending skipped.');
     return { success: false, error: 'API key not configured' };
   }
 
@@ -34,9 +74,10 @@ export async function sendEmail({ to, subject, html }: EmailData) {
       subject,
       html,
     });
+    console.log('✅ Email sent successfully:', result);
     return { success: true, data: result };
   } catch (error) {
-    console.error('Failed to send email:', error);
+    console.error('❌ Failed to send email:', error);
     return { success: false, error };
   }
 }
@@ -134,7 +175,8 @@ export function getBookingConfirmationEmail(booking: any, vehicle: any) {
   };
 }
 
-export function getBookingConfirmedEmail(booking: any, vehicle: any) {
+export async function getBookingConfirmedEmail(booking: any, vehicle: any) {
+  const company = await getCompanySettings();
   const startDate = new Date(booking.start_date).toLocaleDateString('en-US', { 
     weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' 
   });
@@ -163,6 +205,8 @@ export function getBookingConfirmedEmail(booking: any, vehicle: any) {
           .footer { text-align: center; margin-top: 30px; color: #666; font-size: 12px; }
           .status { display: inline-block; padding: 5px 15px; border-radius: 20px; font-size: 14px; font-weight: bold; }
           .status-confirmed { background: #d4edda; color: #155724; }
+          .company-info { background: #f0f8f0; padding: 15px; border-radius: 8px; margin-top: 20px; font-size: 13px; }
+          .company-info p { margin: 5px 0; }
         </style>
       </head>
       <body>
@@ -215,8 +259,17 @@ export function getBookingConfirmedEmail(booking: any, vehicle: any) {
             
             <p>We look forward to serving you!</p>
             
+            <div class="company-info">
+              <h3><strong>${company.company_name}</strong></h3>
+              <p><strong>${company.tagline}</strong></p>
+              <p>📍 ${company.address}</p>
+              <p>📧 ${company.email}</p>
+              <p>📞 ${company.phone}</p>
+              <p>🌐 ${company.website}</p>
+            </div>
+            
             <div class="footer">
-              <p>&copy; ${new Date().getFullYear()} Self Car Rental. All rights reserved.</p>
+              <p>&copy; ${new Date().getFullYear()} ${company.company_name}. All rights reserved.</p>
             </div>
           </div>
         </div>
@@ -226,9 +279,10 @@ export function getBookingConfirmedEmail(booking: any, vehicle: any) {
   };
 }
 
-export function getBeforeTripReminderEmail(booking: any, vehicle: any) {
-  const startDate = new Date(booking.start_date).toLocaleDateString('en-US', { 
-    weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' 
+export async function getBeforeTripReminderEmail(booking: any, vehicle: any) {
+  const company = await getCompanySettings();
+  const startDate = new Date(booking.start_date).toLocaleDateString('en-US', {
+    weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
   });
   const daysUntilTrip = Math.ceil((new Date(booking.start_date).getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24));
 
@@ -251,6 +305,8 @@ export function getBeforeTripReminderEmail(booking: any, vehicle: any) {
           .detail-row:last-child { border-bottom: none; }
           .footer { text-align: center; margin-top: 30px; color: #666; font-size: 12px; }
           .countdown { font-size: 36px; font-weight: bold; color: #e5944e; text-align: center; margin: 20px 0; }
+          .company-info { background: #f0f8f0; padding: 15px; border-radius: 8px; margin-top: 20px; font-size: 13px; }
+          .company-info p { margin: 5px 0; }
         </style>
       </head>
       <body>
@@ -297,8 +353,17 @@ export function getBeforeTripReminderEmail(booking: any, vehicle: any) {
             
             <p>If you need to make any changes to your booking, please contact us as soon as possible.</p>
             
+            <div class="company-info">
+              <h3><strong>${company.company_name}</strong></h3>
+              <p><strong>${company.tagline}</strong></p>
+              <p>📍 ${company.address}</p>
+              <p>📧 ${company.email}</p>
+              <p>📞 ${company.phone}</p>
+              <p>🌐 ${company.website}</p>
+            </div>
+            
             <div class="footer">
-              <p>&copy; ${new Date().getFullYear()} Self Car Rental. All rights reserved.</p>
+              <p>&copy; ${new Date().getFullYear()} ${company.company_name}. All rights reserved.</p>
             </div>
           </div>
         </div>
@@ -308,7 +373,8 @@ export function getBeforeTripReminderEmail(booking: any, vehicle: any) {
   };
 }
 
-export function getAfterTripEmail(booking: any, vehicle: any) {
+export async function getAfterTripEmail(booking: any, vehicle: any) {
+  const company = await getCompanySettings();
   const endDate = new Date(booking.end_date).toLocaleDateString('en-US', { 
     weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' 
   });
@@ -331,6 +397,8 @@ export function getAfterTripEmail(booking: any, vehicle: any) {
           .detail-row { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #eee; }
           .detail-row:last-child { border-bottom: none; }
           .footer { text-align: center; margin-top: 30px; color: #666; font-size: 12px; }
+          .company-info { background: #f0f8f0; padding: 15px; border-radius: 8px; margin-top: 20px; font-size: 13px; }
+          .company-info p { margin: 5px 0; }
           .thank-you { font-size: 28px; font-weight: bold; color: #2c766e; text-align: center; margin: 20px 0; }
         </style>
       </head>
@@ -370,15 +438,28 @@ export function getAfterTripEmail(booking: any, vehicle: any) {
             
             <p><strong>We'd love to hear from you:</strong></p>
             <ul>
-              <li>Rate your experience on our platform</li>
-              <li>Leave a review about the vehicle</li>
+              <li><a href="${company.website}" style="color: #2c766e; text-decoration: none;">Visit our website</a> to book your next trip</li>
+              <li>Leave a review about your experience</li>
               <li>Share your feedback to help us improve</li>
             </ul>
             
+            <div style="text-align: center; margin: 30px 0;">
+              <a href="${company.website}" style="display: inline-block; background: #2c766e; color: white; padding: 12px 30px; text-decoration: none; border-radius: 8px; font-weight: bold;">Book Your Next Trip</a>
+            </div>
+            
             <p>We look forward to serving you again in the future!</p>
             
+            <div class="company-info">
+              <h3><strong>${company.company_name}</strong></h3>
+              <p><strong>${company.tagline}</strong></p>
+              <p>📍 ${company.address}</p>
+              <p>📧 ${company.email}</p>
+              <p>📞 ${company.phone}</p>
+              <p>🌐 ${company.website}</p>
+            </div>
+            
             <div class="footer">
-              <p>&copy; ${new Date().getFullYear()} Self Car Rental. All rights reserved.</p>
+              <p>&copy; ${new Date().getFullYear()} ${company.company_name}. All rights reserved.</p>
             </div>
           </div>
         </div>
@@ -399,7 +480,7 @@ export async function sendBookingConfirmationEmail(booking: any, vehicle: any) {
 }
 
 export async function sendBookingConfirmedEmail(booking: any, vehicle: any) {
-  const email = getBookingConfirmedEmail(booking, vehicle);
+  const email = await getBookingConfirmedEmail(booking, vehicle);
   return sendEmail({
     to: booking.customer_email,
     subject: email.subject,
@@ -408,7 +489,7 @@ export async function sendBookingConfirmedEmail(booking: any, vehicle: any) {
 }
 
 export async function sendBeforeTripReminderEmail(booking: any, vehicle: any) {
-  const email = getBeforeTripReminderEmail(booking, vehicle);
+  const email = await getBeforeTripReminderEmail(booking, vehicle);
   return sendEmail({
     to: booking.customer_email,
     subject: email.subject,
@@ -417,7 +498,7 @@ export async function sendBeforeTripReminderEmail(booking: any, vehicle: any) {
 }
 
 export async function sendAfterTripEmail(booking: any, vehicle: any) {
-  const email = getAfterTripEmail(booking, vehicle);
+  const email = await getAfterTripEmail(booking, vehicle);
   return sendEmail({
     to: booking.customer_email,
     subject: email.subject,

@@ -242,23 +242,22 @@ export async function updateBookingStatus(bookingId: string, status: string, met
   // Send confirmation email when booking is confirmed by admin
   if (status === 'confirmed' && data?.customer_email) {
     try {
+      console.log('📧 Attempting to send booking confirmed email to:', data.customer_email);
       const vehicle = data.vehicles || { name: 'Vehicle', brand: '', model: '' };
-      await sendBookingConfirmedEmail(data, vehicle);
+      // Call API route to send email (server-side)
+      await fetch(`${process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'}/api/send-email`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'booking_confirmed', booking: data, vehicle }),
+      });
+      console.log('✅ Booking confirmed email sent successfully');
     } catch (emailError) {
-      console.error('Failed to send booking confirmed email:', emailError);
+      console.error('❌ Failed to send booking confirmed email:', emailError);
     }
   }
   
-  // Send after trip email when booking is completed
-  if (status === 'completed' && data?.customer_email) {
-    try {
-      const vehicle = data.vehicles || { name: 'Vehicle', brand: '', model: '' };
-      await sendAfterTripEmail(data, vehicle);
-    } catch (emailError) {
-      console.error('Failed to send after trip email:', emailError);
-    }
-  }
-  
+  // After trip email is now sent manually by admin via button in admin panel
+
   return data;
 }
 
