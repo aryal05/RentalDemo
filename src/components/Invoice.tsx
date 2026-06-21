@@ -579,7 +579,7 @@ export default function Invoice({ booking: initialBooking, onSave }: InvoiceProp
           colorScheme: 'light', 
           width: '794px',
           minHeight: '1123px',
-          padding: '20px 24px'
+          padding: '20px 60px'
         }}
       >
         <div className="flex justify-between items-center text-[9px] text-gray-500 mb-2 border-b border-gray-200 pb-1 gap-2">
