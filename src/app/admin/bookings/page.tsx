@@ -1020,24 +1020,64 @@ export default function AdminBookings() {
                 try {
                   console.log('Saving invoice data...', updatedInvoice);
                   const paidAmount = updatedInvoice.payment?.paid || 0;
-                  const totalAmount = updatedInvoice.lineItems?.reduce((sum: number, item: any) => {
-                    const days = parseFloat(item.qty) || 0;
+                  const discountAmount = updatedInvoice.payment?.discount || 0;
+                  
+                  // Parse qty properly - handles "5 Days", "5", "5.5 Days", etc.
+                  const parseQty = (qty: string) => {
+                    const match = qty?.match(/^([\d.]+)/);
+                    return match ? parseFloat(match[1]) : 0;
+                  };
+                  
+                  // Calculate subtotal from line items
+                  const subtotal = updatedInvoice.lineItems?.reduce((sum: number, item: any) => {
+                    const days = parseQty(item.qty);
                     return sum + (days * (item.rate || 0));
-                  }, 0) - (updatedInvoice.payment?.discount || 0);
+                  }, 0) || 0;
+                  
+                  // Grand total = subtotal - discount
+                  const grandTotal = subtotal - discountAmount;
+                  
+                  // Remaining = grand total - paid (should be discounted value)
+                  const remainingAmount = Math.max(0, grandTotal - paidAmount);
                   
                   const bookingId = detail?.id || (updatedInvoice as any)._bookingId;
                   console.log('Booking ID:', bookingId);
-                  console.log('Terms in invoice:', (updatedInvoice as any).terms?.length || 0, 'items');
+                  console.log('Subtotal:', subtotal, 'Discount:', discountAmount, 'Grand Total:', grandTotal);
+                  console.log('Paid:', paidAmount, 'Remaining:', remainingAmount);
                   
                   if (bookingId) {
-                    // Update booking payment info
-                    const { error: bookingError } = await supabase.from('bookings').update({
+                    // Extract end_date from dropoff if available (format: "2025-06-25 — 6:00 PM (Location)")
+                    let endDateUpdate: string | undefined;
+                    const dropoff = updatedInvoice.booking?.dropoff;
+                    if (dropoff) {
+                      const dateMatch = dropoff.match(/^(\d{4}-\d{2}-\d{2})/);
+                      if (dateMatch) {
+                        endDateUpdate = dateMatch[1];
+                      }
+                    }
+                    
+                    // Determine payment status
+                    const isPaid = paidAmount >= grandTotal && grandTotal > 0;
+                    const paymentStatus = isPaid ? 'completed' : (paidAmount > 0 ? 'partial' : 'pending');
+                    
+                    // Update booking payment info and optionally end_date
+                    const updateData: any = {
                       paid_amount: paidAmount,
-                      total_amount: totalAmount > 0 ? totalAmount : undefined,
-                      remaining_amount: Math.max(0, totalAmount - paidAmount),
-                      is_paid: paidAmount >= totalAmount,
-                      payment_status: paidAmount >= totalAmount ? 'completed' : (paidAmount > 0 ? 'partial' : 'pending'),
-                    }).eq('id', bookingId);
+                      total_amount: grandTotal > 0 ? grandTotal : subtotal,
+                      base_amount: subtotal,
+                      discount_amount: discountAmount,
+                      remaining_amount: remainingAmount,
+                      is_paid: isPaid,
+                      payment_status: paymentStatus,
+                    };
+                    
+                    if (endDateUpdate) {
+                      updateData.end_date = endDateUpdate;
+                    }
+                    
+                    console.log('Updating booking with:', updateData);
+                    
+                    const { error: bookingError } = await supabase.from('bookings').update(updateData).eq('id', bookingId);
                     
                     if (bookingError) {
                       console.error('Error updating booking:', bookingError);

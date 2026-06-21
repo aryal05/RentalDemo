@@ -247,6 +247,9 @@ export default function Invoice({ booking: initialBooking, onSave }: InvoiceProp
   const [termsInitialized, setTermsInitialized] = useState(false);
   const printRef = useRef<HTMLDivElement>(null);
   
+  // Debug log for edit mode
+  console.log('Invoice render - editMode:', editMode, 'lineItems:', booking.lineItems?.length);
+  
   // Fetch dynamic company settings
   const { company: COMPANY, terms: TERMS, loaded: settingsLoaded } = useCompanySettings();
 
@@ -375,37 +378,178 @@ export default function Invoice({ booking: initialBooking, onSave }: InvoiceProp
     updateBooking('lineItems', newItems);
   };
 
+  // Helper function to parse date string and return Date object
+  const parseDateTime = (dateStr: string): Date | null => {
+    if (!dateStr) return null;
+    // Extract date part - handles formats like "2025-06-21 — 10:00 AM (Location)" or "Jun 21, 2025 10:00 AM"
+    const dateMatch = dateStr.match(/^(\d{4}-\d{2}-\d{2})/);
+    if (dateMatch) {
+      const date = new Date(dateMatch[1] + 'T00:00:00');
+      // Try to extract time
+      const timeMatch = dateStr.match(/(\d{1,2}):(\d{2})\s*(AM|PM)?/i);
+      if (timeMatch) {
+        let hours = parseInt(timeMatch[1]);
+        const minutes = parseInt(timeMatch[2]);
+        const ampm = timeMatch[3];
+        if (ampm?.toUpperCase() === 'PM' && hours < 12) hours += 12;
+        if (ampm?.toUpperCase() === 'AM' && hours === 12) hours = 0;
+        date.setHours(hours, minutes);
+      }
+      return date;
+    }
+    // Try parsing directly
+    try {
+      const date = new Date(dateStr);
+      if (!isNaN(date.getTime())) return date;
+    } catch {}
+    return null;
+  };
+
+  // Helper function to format date back to display format matching the original
+  const formatDateTimeForBooking = (date: Date, originalFormat: string): string => {
+    // Extract the original format pattern
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    
+    // Extract time and location from original
+    const timeMatch = originalFormat.match(/—\s*([^(]+)/);
+    const locationMatch = originalFormat.match(/\(([^)]+)\)/);
+    const time = timeMatch ? timeMatch[1].trim() : '6:00 PM';
+    const location = locationMatch ? locationMatch[1] : '';
+    
+    return `${year}-${month}-${day} — ${time}${location ? ` (${location})` : ''}`;
+  };
+
+  // Parse qty string to get number of days
+  const parseQtyDays = (qty: string): number => {
+    if (!qty) return 0;
+    // Handle formats like "5 Days", "5", "5.5 Days", etc.
+    const match = qty.match(/^([\d.]+)/);
+    return match ? parseFloat(match[1]) : 0;
+  };
+
+  // Format days back to qty string
+  const formatQty = (days: number, originalQty: string): string => {
+    // Preserve original format (e.g., "5 Days" vs just "5")
+    if (originalQty.toLowerCase().includes('day')) {
+      return `${days} Day${days !== 1 ? 's' : ''}`;
+    }
+    return String(days);
+  };
+
   const updateLineItem = (idx: number, field: string, value: any) => {
-    const newItems = booking.lineItems.map((item, i) =>
-      i === idx ? { ...item, [field]: value } : item
-    );
-    updateBooking('lineItems', newItems);
+    // If qty (days) changed on the first line item (main rental), update drop-off date too
+    if (field === 'qty' && idx === 0) {
+      const days = parseQtyDays(value);
+      if (days > 0) {
+        // Update drop-off date based on pickup + days
+        // Pickup day counts as day 1, so drop-off = pickup + (days - 1)
+        // Example: Pickup June 21, 4 days → Day 1=21, Day 2=22, Day 3=23, Day 4=24 → Drop-off June 24
+        const pickupDate = parseDateTime(booking.booking?.pickup);
+        if (pickupDate) {
+          const dropoffDate = new Date(pickupDate);
+          dropoffDate.setDate(dropoffDate.getDate() + (days - 1)); // -1 because pickup day is day 1
+          const newDropoff = formatDateTimeForBooking(dropoffDate, booking.booking?.dropoff || '');
+          
+          // Update both line items AND dropoff in a single state update
+          setBooking(prev => {
+            const newItems = prev.lineItems.map((item, i) =>
+              i === idx ? { ...item, [field]: value } : item
+            );
+            return {
+              ...prev,
+              lineItems: newItems,
+              booking: {
+                ...prev.booking,
+                dropoff: newDropoff
+              }
+            };
+          });
+          return; // Exit early since we already updated state
+        }
+      }
+    }
+    
+    // For all other updates, just update line items
+    setBooking(prev => {
+      const newItems = prev.lineItems.map((item, i) =>
+        i === idx ? { ...item, [field]: value } : item
+      );
+      return {
+        ...prev,
+        lineItems: newItems
+      };
+    });
   };
 
   const calculateAmount = (qty: string, rate: number) => {
-    const days = parseFloat(qty) || 0;
+    // Parse qty - handles formats like "5 Days", "5", "5.5 Days", etc.
+    const match = qty.match(/^([\d.]+)/);
+    const days = match ? parseFloat(match[1]) : 0;
     return days * (rate || 0);
   };
 
+  // Calculate all amounts
   const subtotal = booking.lineItems?.reduce((sum, item) => sum + calculateAmount(item.qty, item.rate), 0) || 0;
   const discount = booking.payment?.discount || 0;
   const grandTotal = subtotal - discount;
   const paidAmount = booking.payment?.paid || 0;
   const remaining = Math.max(0, grandTotal - paidAmount);
 
+  // Auto-calculate payment status based on paid amount
+  const getPaymentStatus = () => {
+    if (paidAmount >= grandTotal && grandTotal > 0) return 'Paid';
+    if (paidAmount > 0) return 'Partial';
+    return 'Unpaid';
+  };
+
+  // Auto-generate remarks based on payment
+  const getAutoRemarks = () => {
+    if (paidAmount >= grandTotal && grandTotal > 0) return 'Paid in full. Thank you!';
+    if (paidAmount > 0) return `Partial paid. Remaining: NPR ${remaining.toLocaleString('en-IN')}`;
+    return 'Payment pending';
+  };
+
+  // Update payment status and remarks when amounts change
+  useEffect(() => {
+    const newStatus = getPaymentStatus();
+    const newRemarks = getAutoRemarks();
+    
+    if (booking.payment?.status !== newStatus || booking.payment?.remarks !== newRemarks) {
+      setBooking(prev => ({
+        ...prev,
+        payment: {
+          ...prev.payment,
+          status: newStatus,
+          remarks: newRemarks
+        }
+      }));
+    }
+  }, [subtotal, discount, paidAmount, grandTotal, remaining]);
+
   return (
     <EditModeContext.Provider value={editMode}>
     <div className="min-h-screen bg-gray-100 dark:bg-gray-900 p-2 sm:p-4 font-sans">
       <div className="max-w-[794px] mx-auto mb-3 sm:mb-4 flex flex-wrap gap-2 print:hidden">
         <button
-          onClick={() => editMode ? handleDoneEditing() : setEditMode(true)}
+          onClick={() => {
+            console.log('Edit button clicked, current editMode:', editMode);
+            if (editMode) {
+              handleDoneEditing();
+            } else {
+              setEditMode(true);
+            }
+          }}
           disabled={isGeneratingPDF}
-          className={`flex items-center gap-1 sm:gap-2 px-3 sm:px-4 py-2 font-bold text-xs sm:text-sm rounded-none disabled:opacity-50 ${
-            editMode ? 'bg-gray-800 text-white' : 'bg-white text-gray-800 border border-gray-300 dark:bg-gray-700 dark:text-white dark:border-gray-600'
+          className={`flex items-center gap-1 sm:gap-2 px-4 sm:px-5 py-2.5 font-bold text-xs sm:text-sm rounded-lg disabled:opacity-50 transition-all ${
+            editMode 
+              ? 'bg-green-600 text-white hover:bg-green-700 ring-2 ring-green-300' 
+              : 'bg-blue-600 text-white hover:bg-blue-700'
           }`}
         >
-          {editMode ? <X size={14} /> : <Edit2 size={14} />}
-          {editMode ? 'Done' : 'Edit Invoice'}
+          {editMode ? <X size={16} /> : <Edit2 size={16} />}
+          {editMode ? 'Save & Close' : 'Edit Invoice'}
         </button>
         <button
           onClick={handleDownloadPDF}
@@ -429,13 +573,12 @@ export default function Invoice({ booking: initialBooking, onSave }: InvoiceProp
       {/* Invoice container - A4 sized (210mm x 297mm = 794px x 1123px at 96 DPI) */}
       <div
         ref={printRef}
-        className="mx-auto bg-white shadow-lg print:shadow-none print:max-w-none overflow-hidden print-invoice-container flex flex-col"
+        className="mx-auto bg-white shadow-lg print:shadow-none print:max-w-none overflow-visible print-invoice-container flex flex-col"
         style={{ 
           fontFamily: '"Inter", "Segoe UI", system-ui, sans-serif', 
           colorScheme: 'light', 
           width: '794px',
           minHeight: '1123px',
-          maxHeight: '1123px',
           padding: '20px 24px'
         }}
       >
@@ -554,76 +697,96 @@ export default function Invoice({ booking: initialBooking, onSave }: InvoiceProp
           </div>
         </div>
 
-        <div className="border border-black mb-3 overflow-hidden">
+        {/* Line Items Table - EDITABLE SECTION */}
+        <div className="border border-black mb-3">
+          <div className="text-[9px] uppercase tracking-widest font-bold bg-gray-100 px-2 py-0.5 border-b border-black">
+            Rental Details
+          </div>
           <table className="w-full text-[10px]">
             <thead>
-              <tr className="bg-gray-100 border-b border-black">
-                <th className="text-left p-1.5 font-bold w-6">S.N</th>
+              <tr className="bg-gray-50 border-b border-gray-300">
+                <th className="text-left p-1.5 font-bold w-8">S.N</th>
                 <th className="text-left p-1.5 font-bold">Description</th>
-                <th className="text-center p-1.5 font-bold w-16">Qty</th>
-                <th className="text-right p-1.5 font-bold w-20">Rate</th>
+                <th className="text-center p-1.5 font-bold w-20">Qty (Days)</th>
+                <th className="text-right p-1.5 font-bold w-20">Rate/Day</th>
                 <th className="text-right p-1.5 font-bold w-20">Amount</th>
-                {editMode && <th className="w-6"></th>}
+                {editMode && <th className="w-8"></th>}
               </tr>
             </thead>
             <tbody>
-              {booking.lineItems?.map((item, idx) => (
-                <tr key={idx} className="border-t border-gray-300">
-                  <td className="p-1.5">{idx + 1}</td>
-                  <td className="p-1.5 break-words">
-                    {editMode ? (
-                      <input
-                        type="text"
-                        value={item.description}
-                        onChange={(e) => updateLineItem(idx, 'description', e.target.value)}
-                        className="w-full border border-gray-400 px-1 rounded-none text-[10px]"
-                      />
-                    ) : (
-                      item.description
-                    )}
-                  </td>
-                  <td className="p-1.5 text-center">
-                    {editMode ? (
-                      <input
-                        type="text"
-                        value={item.qty}
-                        onChange={(e) => updateLineItem(idx, 'qty', e.target.value)}
-                        className="w-full border border-gray-400 px-1 rounded-none text-[10px] text-center"
-                      />
-                    ) : (
-                      item.qty
-                    )}
-                  </td>
-                  <td className="p-1.5 text-right">
-                    {editMode ? (
-                      <input
-                        type="number"
-                        value={item.rate}
-                        onChange={(e) => updateLineItem(idx, 'rate', Number(e.target.value))}
-                        className="w-full border border-gray-400 px-1 rounded-none text-right text-[10px]"
-                      />
-                    ) : (
-                      formatRs(item.rate)
-                    )}
-                  </td>
-                  <td className="p-1.5 text-right font-medium">{formatRs(calculateAmount(item.qty, item.rate))}</td>
-                  {editMode && (
+              {booking.lineItems?.map((item, idx) => {
+                const currentDays = parseQtyDays(item.qty);
+                return (
+                  <tr key={idx} className="border-t border-gray-200">
+                    <td className="p-1.5 font-medium text-center">{idx + 1}</td>
                     <td className="p-1.5">
-                      <button onClick={() => removeLineItem(idx)} className="text-red-600 hover:text-red-800">
-                        <Trash2 size={12} />
-                      </button>
+                      {editMode ? (
+                        <input
+                          type="text"
+                          value={item.description || ''}
+                          onChange={(e) => updateLineItem(idx, 'description', e.target.value)}
+                          className="w-full border border-gray-400 bg-white px-1 py-0.5 text-[10px] focus:border-blue-500 focus:outline-none"
+                        />
+                      ) : (
+                        <span className="font-medium">{item.description}</span>
+                      )}
                     </td>
-                  )}
-                </tr>
-              ))}
+                    <td className="p-1.5 text-center">
+                      {editMode ? (
+                        <input
+                          type="number"
+                          min="1"
+                          step="1"
+                          value={currentDays || ''}
+                          onChange={(e) => {
+                            const days = parseInt(e.target.value) || 0;
+                            const formattedQty = days > 0 ? `${days} Day${days !== 1 ? 's' : ''}` : '';
+                            updateLineItem(idx, 'qty', formattedQty);
+                          }}
+                          className="w-full border border-gray-400 bg-white px-1 py-0.5 text-[10px] text-center focus:border-blue-500 focus:outline-none"
+                        />
+                      ) : (
+                        <span>{item.qty}</span>
+                      )}
+                    </td>
+                    <td className="p-1.5 text-right">
+                      {editMode ? (
+                        <input
+                          type="number"
+                          min="0"
+                          value={item.rate || ''}
+                          onChange={(e) => updateLineItem(idx, 'rate', Number(e.target.value))}
+                          className="w-full border border-gray-400 bg-white px-1 py-0.5 text-[10px] text-right focus:border-blue-500 focus:outline-none"
+                        />
+                      ) : (
+                        <span>{formatRs(item.rate)}</span>
+                      )}
+                    </td>
+                    <td className="p-1.5 text-right font-bold text-[#1f7668]">
+                      {formatRs(calculateAmount(item.qty, item.rate))}
+                    </td>
+                    {editMode && (
+                      <td className="p-1.5 text-center">
+                        <button 
+                          onClick={() => removeLineItem(idx)} 
+                          className="text-red-500 hover:text-red-700"
+                          title="Remove"
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
           {editMode && (
             <button
               onClick={addLineItem}
-              className="w-full py-1.5 border-t border-black bg-gray-50 hover:bg-gray-100 flex items-center justify-center gap-1 text-[10px] font-medium"
+              className="w-full py-1.5 border-t border-gray-300 bg-gray-50 hover:bg-gray-100 flex items-center justify-center gap-1 text-[10px] font-medium text-gray-700"
             >
-              <Plus size={12} /> Add Line Item
+              <Plus size={12} /> Add Item
             </button>
           )}
         </div>
@@ -635,33 +798,26 @@ export default function Invoice({ booking: initialBooking, onSave }: InvoiceProp
             </div>
             <div className="space-y-0.5 text-[10px]">
               <div className="flex items-center gap-2">
-                <span className="text-gray-500 w-12">Status:</span>
-                {editMode ? (
-                  <select
-                    value={booking.payment?.status}
-                    onChange={(e) => updateBooking('payment.status', e.target.value)}
-                    className="border border-gray-400 px-1 py-0.5 rounded-none text-[9px]"
-                  >
-                    <option value="Paid">Paid</option>
-                    <option value="Unpaid">Unpaid</option>
-                    <option value="Partial">Partial</option>
-                  </select>
-                ) : (
-                  <StatusBadge status={booking.payment?.status} />
-                )}
+                <span className="text-gray-500 w-14">Status:</span>
+                <StatusBadge status={getPaymentStatus()} />
               </div>
-              <p><span className="text-gray-500 w-12 inline-block">Method:</span> 
+              <p><span className="text-gray-500 w-14 inline-block">Method:</span> 
                 <EditableField value={booking.payment?.method} onChange={(v) => updateBooking('payment.method', v)} />
               </p>
-              <p><span className="text-gray-500 w-12 inline-block">Paid:</span> 
+              <p><span className="text-gray-500 w-14 inline-block">Paid:</span> 
                 <EditableField 
                   type="number" 
                   value={booking.payment?.paid} 
                   onChange={(v) => updateBooking('payment.paid', Number(v))} 
                 />
               </p>
-              <p><span className="text-gray-500 w-12 inline-block">Remarks:</span> 
-                <EditableField value={booking.payment?.remarks} onChange={(v) => updateBooking('payment.remarks', v)} />
+              <p className={`font-semibold ${remaining > 0 ? 'text-red-600' : 'text-green-600'}`}>
+                <span className="text-gray-500 w-14 inline-block font-normal">Remaining:</span>
+                {formatRs(remaining)}
+              </p>
+              <p className="text-[9px] text-gray-600 italic">
+                <span className="text-gray-500 w-14 inline-block not-italic">Remarks:</span> 
+                {getAutoRemarks()}
               </p>
             </div>
           </div>
@@ -680,16 +836,16 @@ export default function Invoice({ booking: initialBooking, onSave }: InvoiceProp
                       type="number"
                       value={discount}
                       onChange={(e) => updateBooking('payment.discount', Number(e.target.value))}
-                      className="w-16 border border-gray-400 px-1 rounded-none text-right text-[9px]"
+                      className="w-20 border border-gray-400 px-1 rounded-none text-right text-[9px]"
                     />
                   ) : (
-                    formatRs(discount)
+                    `- ${formatRs(discount)}`
                   )}
                 </span>
               </div>
               <div className="flex justify-between text-[11px] font-bold pt-1 border-t border-gray-300">
                 <span>Grand Total</span>
-                <span>{formatRs(grandTotal)}</span>
+                <span className="text-[#1f7668]">{formatRs(grandTotal)}</span>
               </div>
             </div>
           </div>
