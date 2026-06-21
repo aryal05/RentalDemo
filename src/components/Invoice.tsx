@@ -805,11 +805,17 @@ export default function Invoice({ booking: initialBooking, onSave }: InvoiceProp
                 <EditableField value={booking.payment?.method} onChange={(v) => updateBooking('payment.method', v)} />
               </p>
               <p><span className="text-gray-500 w-14 inline-block">Paid:</span> 
-                <EditableField 
-                  type="number" 
-                  value={booking.payment?.paid} 
-                  onChange={(v) => updateBooking('payment.paid', Number(v))} 
-                />
+                {editMode ? (
+                  <input
+                    type="number"
+                    min="0"
+                    value={booking.payment?.paid || ''}
+                    onChange={(e) => updateBooking('payment.paid', Number(e.target.value) || 0)}
+                    className="w-full border border-gray-400 bg-white px-1 py-0.5 text-[10px] focus:border-blue-500 focus:outline-none"
+                  />
+                ) : (
+                  <span>{formatRs(booking.payment?.paid || 0)}</span>
+                )}
               </p>
               <p className={`font-semibold ${remaining > 0 ? 'text-red-600' : 'text-green-600'}`}>
                 <span className="text-gray-500 w-14 inline-block font-normal">Remaining:</span>
@@ -834,9 +840,10 @@ export default function Invoice({ booking: initialBooking, onSave }: InvoiceProp
                   {editMode ? (
                     <input
                       type="number"
-                      value={discount}
-                      onChange={(e) => updateBooking('payment.discount', Number(e.target.value))}
-                      className="w-20 border border-gray-400 px-1 rounded-none text-right text-[9px]"
+                      min="0"
+                      value={booking.payment?.discount || ''}
+                      onChange={(e) => updateBooking('payment.discount', Number(e.target.value) || 0)}
+                      className="w-20 border border-gray-400 bg-white px-1 text-right text-[9px] focus:border-blue-500 focus:outline-none"
                     />
                   ) : (
                     `- ${formatRs(discount)}`
