@@ -78,12 +78,14 @@ export default function Overview() {
           .gte('created_at', todayStart.toISOString())
           .lte('created_at', todayEnd.toISOString());
 
-        const { data: completedPayments } = await supabase
-          .from('payments')
-          .select('amount')
-          .eq('status', 'completed');
+        // Calculate total revenue from bookings (single source of truth)
+        // This ensures dashboard updates when you edit booking amounts/discounts
+        const { data: allBookings } = await supabase
+          .from('bookings')
+          .select('paid_amount')
+          .in('status', ['confirmed', 'completed', 'active']);
         
-        const revenue = (completedPayments || []).reduce((sum: number, p: any) => sum + Number(p.amount || 0), 0);
+        const revenue = (allBookings || []).reduce((sum: number, b: any) => sum + Number(b.paid_amount || 0), 0);
 
         const { data: recentBookings } = await supabase.from('bookings').select('id, status, created_at, vehicles(name), customer_name').order('created_at', { ascending: false }).limit(5);
         const acts = (recentBookings || []).map((b: any) => ({

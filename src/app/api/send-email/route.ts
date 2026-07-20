@@ -1,10 +1,10 @@
 import { NextResponse } from 'next/server';
-import { sendBookingConfirmedEmail, sendBookingConfirmationEmail, sendBeforeTripReminderEmail, sendAfterTripEmail } from '@/services/email.service';
+import { sendBookingConfirmedEmail, sendBookingConfirmationEmail, sendBeforeTripReminderEmail, sendAfterTripEmail, sendTripStartedEmail, sendInvoiceEmail } from '@/services/email.service';
 
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { type, booking, vehicle } = body;
+    const { type, booking, vehicle, invoiceData } = body;
 
     console.log('📧 API: Email send request received:', { type, bookingId: booking?.id, email: booking?.customer_email });
 
@@ -25,6 +25,12 @@ export async function POST(request: Request) {
         break;
       case 'after_trip':
         result = await sendAfterTripEmail(booking, vehicle);
+        break;
+      case 'trip_started':
+        result = await sendTripStartedEmail(booking, vehicle);
+        break;
+      case 'invoice':
+        result = await sendInvoiceEmail(booking, vehicle, invoiceData || {});
         break;
       default:
         return NextResponse.json({ error: 'Invalid email type' }, { status: 400 });

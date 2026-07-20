@@ -675,3 +675,440 @@ export async function sendAfterTripEmail(booking: any, vehicle: any) {
     html: email.html,
   });
 }
+
+export async function getTripStartedEmail(booking: any, vehicle: any) {
+  const company = await getCompanySettings();
+  const startDate = new Date(booking.start_date).toLocaleDateString('en-US', {
+    weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
+  });
+  const endDate = new Date(booking.end_date).toLocaleDateString('en-US', {
+    weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
+  });
+
+  const baseAmount = Number(booking.base_amount || booking.total_amount || 0);
+  const discountAmount = Number(booking.discount_amount || 0);
+  const grandTotal = discountAmount > 0 ? baseAmount - discountAmount : Number(booking.total_amount || baseAmount);
+  const paidAmount = Number(booking.paid_amount || 0);
+  const remainingAmount = Math.max(0, grandTotal - paidAmount);
+
+  return {
+    subject: `Your Trip Has Started! - ${vehicle.name}`,
+    html: `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Trip Started</title>
+        <style>
+          body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
+          .container { max-width: 600px; margin: 0 auto; padding: 20px; }
+          .header { background: linear-gradient(135deg, #1f7668, #1b5f8b); color: white; padding: 30px 20px; text-align: center; border-radius: 8px 8px 0 0; }
+          .content { background: #f9f9f9; padding: 30px; border-radius: 0 0 8px 8px; }
+          .booking-details { background: white; padding: 20px; border-radius: 8px; margin: 20px 0; }
+          .detail-row { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #eee; }
+          .detail-row:last-child { border-bottom: none; }
+          .footer { text-align: center; margin-top: 30px; color: #666; font-size: 12px; }
+          .status { display: inline-block; padding: 5px 15px; border-radius: 20px; font-size: 14px; font-weight: bold; }
+          .status-active { background: #dbeafe; color: #1e40af; }
+          .company-info { background: #f0f8f0; padding: 15px; border-radius: 8px; margin-top: 20px; font-size: 13px; }
+          .company-info p { margin: 5px 0; }
+          .trip-icon { font-size: 48px; margin-bottom: 10px; }
+          .payment-alert { background: ${remainingAmount > 0 ? '#fee2e2' : '#d1fae5'}; padding: 15px; border-radius: 8px; margin-top: 15px; border: 1px solid ${remainingAmount > 0 ? '#fca5a5' : '#6ee7b7'}; }
+          .payment-row { display: flex; justify-content: space-between; padding: 5px 0; font-size: 14px; }
+        </style>
+      </head>
+      <body>
+        <div class="container">
+          <div class="header">
+            <div class="trip-icon">🚗</div>
+            <h1>Your Trip Has Started!</h1>
+            <p>Have a safe and enjoyable journey</p>
+          </div>
+          <div class="content">
+            <p>Dear ${booking.customer_name},</p>
+            <p>Your rental trip with <strong>${vehicle.name}</strong> has officially begun today! We hope you have a wonderful experience.</p>
+            
+            <div class="booking-details">
+              <h3>Trip Details</h3>
+              <div class="detail-row">
+                <span><strong>Booking Code:</strong></span>
+                <span>${booking.booking_code}</span>
+              </div>
+              <div class="detail-row">
+                <span><strong>Vehicle:</strong></span>
+                <span>${vehicle.name}</span>
+              </div>
+              <div class="detail-row">
+                <span><strong>Trip Start:</strong></span>
+                <span>${startDate}</span>
+              </div>
+              <div class="detail-row">
+                <span><strong>Trip End:</strong></span>
+                <span>${endDate}</span>
+              </div>
+              <div class="detail-row">
+                <span><strong>Status:</strong></span>
+                <span class="status status-active">Active</span>
+              </div>
+              
+              <div class="payment-alert">
+                <h4 style="margin: 0 0 10px 0;">${remainingAmount > 0 ? '⚠️ Payment Reminder' : '✅ Payment Complete'}</h4>
+                <div class="payment-row">
+                  <span>Total Amount:</span>
+                  <span>NPR ${grandTotal.toLocaleString()}</span>
+                </div>
+                ${paidAmount > 0 ? `
+                <div class="payment-row" style="color: #16a34a;">
+                  <span>Paid:</span>
+                  <span>NPR ${paidAmount.toLocaleString()}</span>
+                </div>
+                ` : ''}
+                <div class="payment-row" style="font-weight: bold; color: ${remainingAmount > 0 ? '#dc2626' : '#16a34a'};">
+                  <span>Balance Due:</span>
+                  <span>NPR ${remainingAmount.toLocaleString()}</span>
+                </div>
+              </div>
+            </div>
+            
+            <p><strong>Important Reminders:</strong></p>
+            <ul>
+              <li>Drive safely and follow all traffic rules</li>
+              <li>Keep the vehicle clean and in good condition</li>
+              <li>Contact us immediately in case of any emergency</li>
+              <li>Return the vehicle on time to avoid late charges</li>
+              ${remainingAmount > 0 ? `<li style="color: #dc2626;"><strong>Please clear the outstanding balance of NPR ${remainingAmount.toLocaleString()}</strong></li>` : ''}
+            </ul>
+            
+            <div class="company-info">
+              <h3><strong>${company.company_name}</strong></h3>
+              <p><strong>${company.tagline}</strong></p>
+              <p>📍 ${company.address}</p>
+              <p>📧 ${company.email}</p>
+              <p>📞 ${company.phone}</p>
+              <p>🌐 ${company.website}</p>
+            </div>
+            
+            <div class="footer">
+              <p>&copy; ${new Date().getFullYear()} ${company.company_name}. All rights reserved.</p>
+            </div>
+          </div>
+        </div>
+      </body>
+      </html>
+    `
+  };
+}
+
+export async function sendTripStartedEmail(booking: any, vehicle: any) {
+  const email = await getTripStartedEmail(booking, vehicle);
+  return sendEmail({
+    to: booking.customer_email,
+    subject: email.subject,
+    html: email.html,
+  });
+}
+
+export async function getInvoiceEmail(booking: any, vehicle: any, invoiceData: any) {
+  const company = await getCompanySettings();
+  
+  // Calculate amounts from invoice data or booking
+  const calculateAmount = (qty: string, rate: number) => {
+    const match = qty?.match?.(/^([\d.]+)/);
+    const days = match ? parseFloat(match[1]) : 0;
+    return days * (rate || 0);
+  };
+  
+  // Calculate subtotal from line items
+  let subtotal = 0;
+  if (invoiceData?.lineItems && invoiceData.lineItems.length > 0) {
+    subtotal = invoiceData.lineItems.reduce((sum: number, item: any) => sum + calculateAmount(item.qty, item.rate), 0);
+  } else {
+    subtotal = Number(booking.base_amount || booking.total_amount || 0);
+  }
+  
+  const discountAmount = Number(invoiceData?.payment?.discount || booking.discount_amount || 0);
+  const grandTotal = subtotal - discountAmount;
+  const paidAmount = Number(invoiceData?.payment?.paid || booking.paid_amount || 0);
+  const remainingAmount = Math.max(0, grandTotal - paidAmount);
+  const paymentStatus = paidAmount >= grandTotal && grandTotal > 0 ? 'Paid' : (paidAmount > 0 ? 'Partial' : 'Unpaid');
+  const invoiceNumber = invoiceData?.invoiceNumber || 'N/A';
+  const bookingRef = invoiceData?.bookingRef || booking.booking_code || 'N/A';
+  const issueDate = invoiceData?.issueDate || new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+
+  // Customer details
+  const customer = {
+    name: invoiceData?.customer?.name || booking.customer_name || '',
+    contact: invoiceData?.customer?.contact || booking.customer_phone || '',
+    address: invoiceData?.customer?.address || 'Kathmandu, Nepal',
+    dob: invoiceData?.customer?.dob || '',
+    license: invoiceData?.customer?.license || ''
+  };
+
+  // Vehicle details
+  const vehicleDetails = {
+    name: invoiceData?.vehicle?.name || vehicle?.name || 'Vehicle',
+    plateNo: invoiceData?.vehicle?.plateNo || vehicle?.vehicle_number || '',
+    type: invoiceData?.vehicle?.type || `${vehicle?.category || 'Sedan'} | Automatic`,
+    color: invoiceData?.vehicle?.color || '',
+    seat: invoiceData?.vehicle?.seat || '5 Seater'
+  };
+
+  // Booking details
+  const bookingDetails = {
+    pickup: invoiceData?.booking?.pickup || `${booking.start_date} — ${booking.pickup_time || '10:00 AM'}`,
+    dropoff: invoiceData?.booking?.dropoff || `${booking.end_date} — 6:00 PM`,
+    location: invoiceData?.booking?.location || '',
+    purpose: invoiceData?.booking?.purpose || 'Trip',
+    driveType: invoiceData?.booking?.driveType || (booking.driver_option === 'with_driver' ? 'With Driver' : 'Self Drive'),
+    rentalType: invoiceData?.booking?.rentalType || 'Inside Valley'
+  };
+
+  // Build line items HTML
+  let lineItemsHtml = '';
+  if (invoiceData?.lineItems && invoiceData.lineItems.length > 0) {
+    lineItemsHtml = invoiceData.lineItems.map((item: any, idx: number) => `
+      <tr style="border-top: 1px solid #e5e7eb;">
+        <td style="padding: 8px 6px; text-align: center; font-weight: 500;">${idx + 1}</td>
+        <td style="padding: 8px 6px; font-weight: 500;">${item.description || ''}</td>
+        <td style="padding: 8px 6px; text-align: center;">${item.qty || ''}</td>
+        <td style="padding: 8px 6px; text-align: right;">Rs. ${Number(item.rate || 0).toLocaleString('en-IN')}</td>
+        <td style="padding: 8px 6px; text-align: right; font-weight: bold; color: #1f7668;">Rs. ${calculateAmount(item.qty, item.rate).toLocaleString('en-IN')}</td>
+      </tr>
+    `).join('');
+  } else {
+    const days = booking.start_date && booking.end_date 
+      ? Math.max(1, Math.ceil((new Date(booking.end_date).getTime() - new Date(booking.start_date).getTime()) / 86400000) + 1) 
+      : 1;
+    const ratePerDay = days > 0 ? subtotal / days : 0;
+    lineItemsHtml = `
+      <tr style="border-top: 1px solid #e5e7eb;">
+        <td style="padding: 8px 6px; text-align: center; font-weight: 500;">1</td>
+        <td style="padding: 8px 6px; font-weight: 500;">${vehicle?.name || 'Vehicle'} Rental</td>
+        <td style="padding: 8px 6px; text-align: center;">${days} Days</td>
+        <td style="padding: 8px 6px; text-align: right;">Rs. ${ratePerDay.toLocaleString('en-IN')}</td>
+        <td style="padding: 8px 6px; text-align: right; font-weight: bold; color: #1f7668;">Rs. ${subtotal.toLocaleString('en-IN')}</td>
+      </tr>
+    `;
+  }
+
+  // Terms & Conditions
+  const defaultTerms = [
+    'Valid driving license required for self-drive rentals.',
+    'Vehicle is for personal use only. Commercial, public or rental use prohibited.',
+    'No illegal activities, off-road driving, or racing allowed.',
+    'Renter is liable for all traffic fines and violations.',
+    'Renter responsible for damages due to negligence or reckless driving.',
+    'In case of breakdown or accident, inform company immediately.',
+    'Damages not covered by insurance must be paid by renter.',
+    'In case of damage or accident, rental charges apply for repair.',
+    'Extension/cancellation must be informed 24 hrs prior. Late penalty: NPR 500/hour.',
+    'NPR 1,000 cleaning fee applies for excessively dirty vehicle.',
+    'Advance payment confirms booking. Cancellation charges apply.',
+    'Vehicle must be returned with same fuel level; otherwise charges apply.',
+    'Vehicle must be returned by 7:00 PM. Late fee: NPR 800/hour.'
+  ];
+  const terms = invoiceData?.terms && invoiceData.terms.length > 0 ? invoiceData.terms : defaultTerms;
+  
+  // Build terms HTML (2 columns)
+  const halfLength = Math.ceil(terms.length / 2);
+  const termsCol1 = terms.slice(0, halfLength);
+  const termsCol2 = terms.slice(halfLength);
+  
+  const termsHtml = `
+    <table style="width: 100%; border-collapse: collapse;">
+      <tr>
+        <td style="vertical-align: top; width: 50%; padding-right: 15px;">
+          ${termsCol1.map((term: string, idx: number) => `<p style="margin: 4px 0; font-size: 10px; color: #333;"><strong>${idx + 1}.</strong> ${term}</p>`).join('')}
+        </td>
+        <td style="vertical-align: top; width: 50%; padding-left: 15px;">
+          ${termsCol2.map((term: string, idx: number) => `<p style="margin: 4px 0; font-size: 10px; color: #333;"><strong>${halfLength + idx + 1}.</strong> ${term}</p>`).join('')}
+        </td>
+      </tr>
+    </table>
+  `;
+
+  // Payment status badge
+  const statusBadge = paymentStatus === 'Paid' 
+    ? '<span style="display: inline-block; padding: 2px 10px; background: #dcfce7; color: #166534; font-size: 10px; font-weight: bold; border-radius: 2px;">Paid</span>'
+    : paymentStatus === 'Partial'
+    ? '<span style="display: inline-block; padding: 2px 10px; background: #fef9c3; color: #854d0e; font-size: 10px; font-weight: bold; border-radius: 2px;">Partial</span>'
+    : '<span style="display: inline-block; padding: 2px 10px; background: #fee2e2; color: #991b1b; font-size: 10px; font-weight: bold; border-radius: 2px;">Unpaid</span>';
+
+  // Auto remarks
+  const remarks = paidAmount >= grandTotal && grandTotal > 0 
+    ? 'Paid in full. Thank you!' 
+    : paidAmount > 0 
+    ? `Partial paid. Remaining: NPR ${remainingAmount.toLocaleString('en-IN')}`
+    : 'Payment pending';
+
+  return {
+    subject: `Invoice ${invoiceNumber} - ${company.company_name}`,
+    html: `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Invoice ${invoiceNumber}</title>
+      </head>
+      <body style="margin: 0; padding: 20px; background: #f3f4f6; font-family: 'Segoe UI', Arial, sans-serif; font-size: 12px; color: #333;">
+        <div style="max-width: 650px; margin: 0 auto; background: white; box-shadow: 0 2px 8px rgba(0,0,0,0.1);">
+          
+          <!-- Top Bar -->
+          <div style="padding: 8px 30px; border-bottom: 1px solid #e5e7eb; font-size: 9px; color: #6b7280;">
+            <span>${company.website}</span> &nbsp;&nbsp;|&nbsp;&nbsp;
+            <span>${company.email}</span> &nbsp;&nbsp;|&nbsp;&nbsp;
+            <span>${company.phone}</span>
+          </div>
+          
+          <!-- Header -->
+          <div style="padding: 20px 30px; display: flex; justify-content: space-between; align-items: flex-start;">
+            <table style="width: 100%;">
+              <tr>
+                <td style="vertical-align: top;">
+                  <h1 style="margin: 0; font-size: 18px; font-weight: 900; text-transform: uppercase; letter-spacing: -0.5px; color: #111;">${company.company_name}</h1>
+                  <p style="margin: 2px 0 0; font-size: 9px; font-weight: 600; color: #1f7668; letter-spacing: 1px;">${company.tagline}</p>
+                  <p style="margin: 2px 0 0; font-size: 10px; color: #6b7280;">${company.address}</p>
+                </td>
+                <td style="text-align: right; vertical-align: top;">
+                  <p style="margin: 0; font-size: 8px; text-transform: uppercase; letter-spacing: 2px; font-weight: bold; color: #6b7280;">CAR RENTAL INVOICE</p>
+                  <h2 style="margin: 4px 0 0; font-size: 20px; font-weight: 900; color: #111;">${invoiceNumber}</h2>
+                  <p style="margin: 4px 0 0; font-size: 9px;"><span style="color: #6b7280;">Booking Ref:</span> <strong>${bookingRef}</strong></p>
+                  <p style="margin: 2px 0 0; font-size: 9px;"><span style="color: #6b7280;">Issue Date:</span> <strong>${issueDate}</strong></p>
+                </td>
+              </tr>
+            </table>
+          </div>
+          
+          <!-- Customer & Vehicle Details -->
+          <div style="padding: 0 30px; margin-bottom: 15px;">
+            <table style="width: 100%; border-collapse: collapse;">
+              <tr>
+                <td style="width: 50%; vertical-align: top; border: 1px solid #000; padding: 10px;">
+                  <div style="font-size: 9px; text-transform: uppercase; letter-spacing: 1px; font-weight: bold; background: #f3f4f6; padding: 4px 8px; margin: -10px -10px 8px -10px;">Customer</div>
+                  <p style="margin: 3px 0; font-size: 10px;"><span style="color: #6b7280; display: inline-block; width: 50px;">Name:</span> <strong>${customer.name}</strong></p>
+                  <p style="margin: 3px 0; font-size: 10px;"><span style="color: #6b7280; display: inline-block; width: 50px;">Contact:</span> ${customer.contact}</p>
+                  <p style="margin: 3px 0; font-size: 10px;"><span style="color: #6b7280; display: inline-block; width: 50px;">Address:</span> ${customer.address}</p>
+                  ${customer.dob ? `<p style="margin: 3px 0; font-size: 10px;"><span style="color: #6b7280; display: inline-block; width: 50px;">DOB:</span> ${customer.dob}</p>` : ''}
+                  ${customer.license ? `<p style="margin: 3px 0; font-size: 10px;"><span style="color: #6b7280; display: inline-block; width: 50px;">License:</span> ${customer.license}</p>` : ''}
+                </td>
+                <td style="width: 50%; vertical-align: top; border: 1px solid #000; border-left: none; padding: 10px;">
+                  <div style="font-size: 9px; text-transform: uppercase; letter-spacing: 1px; font-weight: bold; background: #f3f4f6; padding: 4px 8px; margin: -10px -10px 8px -10px;">Vehicle Details</div>
+                  <p style="margin: 3px 0; font-size: 10px;"><span style="color: #6b7280; display: inline-block; width: 55px;">Vehicle:</span> <strong>${vehicleDetails.name}</strong></p>
+                  <p style="margin: 3px 0; font-size: 10px;"><span style="color: #6b7280; display: inline-block; width: 55px;">Plate No.:</span> ${vehicleDetails.plateNo}</p>
+                  <p style="margin: 3px 0; font-size: 10px;"><span style="color: #6b7280; display: inline-block; width: 55px;">Type:</span> ${vehicleDetails.type}</p>
+                  ${vehicleDetails.color ? `<p style="margin: 3px 0; font-size: 10px;"><span style="color: #6b7280; display: inline-block; width: 55px;">Color:</span> ${vehicleDetails.color}</p>` : ''}
+                  <p style="margin: 3px 0; font-size: 10px;"><span style="color: #6b7280; display: inline-block; width: 55px;">Seat:</span> ${vehicleDetails.seat}</p>
+                </td>
+              </tr>
+            </table>
+          </div>
+          
+          <!-- Booking Details -->
+          <div style="padding: 0 30px; margin-bottom: 15px;">
+            <div style="border: 1px solid #000; padding: 10px;">
+              <div style="font-size: 9px; text-transform: uppercase; letter-spacing: 1px; font-weight: bold; background: #f3f4f6; padding: 4px 8px; margin: -10px -10px 8px -10px;">Booking Details</div>
+              <table style="width: 100%;">
+                <tr>
+                  <td style="width: 50%; vertical-align: top;">
+                    <p style="margin: 3px 0; font-size: 10px;"><span style="color: #6b7280; display: inline-block; width: 55px;">Pickup:</span> ${bookingDetails.pickup}</p>
+                    <p style="margin: 3px 0; font-size: 10px;"><span style="color: #6b7280; display: inline-block; width: 55px;">Drop-off:</span> ${bookingDetails.dropoff}</p>
+                    ${bookingDetails.location ? `<p style="margin: 3px 0; font-size: 10px;"><span style="color: #6b7280; display: inline-block; width: 55px;">Location:</span> ${bookingDetails.location}</p>` : ''}
+                    ${bookingDetails.purpose ? `<p style="margin: 3px 0; font-size: 10px;"><span style="color: #6b7280; display: inline-block; width: 55px;">Purpose:</span> ${bookingDetails.purpose}</p>` : ''}
+                  </td>
+                  <td style="width: 50%; vertical-align: top;">
+                    <p style="margin: 3px 0; font-size: 10px;"><span style="color: #6b7280; display: inline-block; width: 70px;">Drive Type:</span> ${bookingDetails.driveType}</p>
+                    <p style="margin: 3px 0; font-size: 10px;"><span style="color: #6b7280; display: inline-block; width: 70px;">Rental Type:</span> ${bookingDetails.rentalType}</p>
+                  </td>
+                </tr>
+              </table>
+            </div>
+          </div>
+          
+          <!-- Line Items Table -->
+          <div style="padding: 0 30px; margin-bottom: 15px;">
+            <div style="border: 1px solid #000;">
+              <div style="font-size: 9px; text-transform: uppercase; letter-spacing: 1px; font-weight: bold; background: #f3f4f6; padding: 4px 8px; border-bottom: 1px solid #000;">Rental Details</div>
+              <table style="width: 100%; border-collapse: collapse; font-size: 10px;">
+                <thead>
+                  <tr style="background: #f9fafb; border-bottom: 1px solid #d1d5db;">
+                    <th style="padding: 8px 6px; text-align: left; font-weight: bold; width: 30px;">S.N</th>
+                    <th style="padding: 8px 6px; text-align: left; font-weight: bold;">Description</th>
+                    <th style="padding: 8px 6px; text-align: center; font-weight: bold; width: 70px;">Qty (Days)</th>
+                    <th style="padding: 8px 6px; text-align: right; font-weight: bold; width: 80px;">Rate/Day</th>
+                    <th style="padding: 8px 6px; text-align: right; font-weight: bold; width: 80px;">Amount</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${lineItemsHtml}
+                </tbody>
+              </table>
+            </div>
+          </div>
+          
+          <!-- Payment & Totals -->
+          <div style="padding: 0 30px; margin-bottom: 15px;">
+            <table style="width: 100%;">
+              <tr>
+                <td style="width: 50%; vertical-align: top; border: 1px solid #000; padding: 10px;">
+                  <div style="font-size: 9px; text-transform: uppercase; letter-spacing: 1px; font-weight: bold; background: #f3f4f6; padding: 4px 8px; margin: -10px -10px 8px -10px;">Payment</div>
+                  <p style="margin: 3px 0; font-size: 10px;"><span style="color: #6b7280; display: inline-block; width: 60px;">Status:</span> ${statusBadge}</p>
+                  <p style="margin: 3px 0; font-size: 10px;"><span style="color: #6b7280; display: inline-block; width: 60px;">Method:</span> ${invoiceData?.payment?.method || 'Cash'}</p>
+                  <p style="margin: 3px 0; font-size: 10px;"><span style="color: #6b7280; display: inline-block; width: 60px;">Paid:</span> Rs. ${paidAmount.toLocaleString('en-IN')}</p>
+                  <p style="margin: 3px 0; font-size: 10px; font-weight: 600; color: ${remainingAmount > 0 ? '#dc2626' : '#16a34a'};"><span style="color: #6b7280; display: inline-block; width: 60px; font-weight: normal;">Remaining:</span> Rs. ${remainingAmount.toLocaleString('en-IN')}</p>
+                  <p style="margin: 5px 0 0; font-size: 9px; color: #6b7280; font-style: italic;"><span style="display: inline-block; width: 60px; font-style: normal;">Remarks:</span> ${remarks}</p>
+                </td>
+                <td style="width: 50%; vertical-align: top; padding: 10px 10px 10px 20px;">
+                  <p style="margin: 3px 0; font-size: 10px; display: flex; justify-content: space-between;"><span style="color: #6b7280;">Subtotal</span> <span style="font-weight: 500;">Rs. ${subtotal.toLocaleString('en-IN')}</span></p>
+                  <p style="margin: 3px 0; font-size: 10px; display: flex; justify-content: space-between; color: #dc2626;"><span>Discount</span> <span style="font-weight: 500;">- Rs. ${discountAmount.toLocaleString('en-IN')}</span></p>
+                  <p style="margin: 8px 0 0; padding-top: 6px; border-top: 1px solid #d1d5db; font-size: 11px; font-weight: bold; display: flex; justify-content: space-between;"><span>Grand Total</span> <span style="color: #1f7668;">Rs. ${grandTotal.toLocaleString('en-IN')}</span></p>
+                </td>
+              </tr>
+            </table>
+          </div>
+          
+          <!-- Terms & Conditions -->
+          <div style="padding: 0 30px; margin-bottom: 15px;">
+            <div style="border: 1px solid #000; padding: 12px;">
+              <div style="font-size: 10px; text-transform: uppercase; letter-spacing: 1px; font-weight: bold; background: #f3f4f6; padding: 6px 8px; margin: -12px -12px 12px -12px;">Terms & Conditions</div>
+              ${termsHtml}
+            </div>
+          </div>
+          
+          <!-- Signature Section -->
+          <div style="padding: 20px 30px 30px; border-top: 2px solid #9ca3af; margin: 0 30px;">
+            <table style="width: 100%;">
+              <tr>
+                <td style="width: 50%; text-align: center; padding-top: 40px;">
+                  <div style="border-bottom: 2px solid #000; width: 180px; margin: 0 auto 8px;"></div>
+                  <p style="margin: 0; font-size: 11px; font-weight: bold;">Received by (Customer)</p>
+                </td>
+                <td style="width: 50%; text-align: center; padding-top: 40px;">
+                  <div style="border-bottom: 2px solid #000; width: 180px; margin: 0 auto 8px;"></div>
+                  <p style="margin: 0; font-size: 11px; font-weight: bold;">Authorized by ${company.company_name}</p>
+                </td>
+              </tr>
+            </table>
+          </div>
+          
+        </div>
+        
+        <div style="text-align: center; padding: 20px; font-size: 11px; color: #6b7280;">
+          <p style="margin: 0;">This is a computer generated invoice from <strong style="color: #1f7668;">${company.company_name}</strong></p>
+          <p style="margin: 5px 0 0;">For any queries, contact us at ${company.email} or ${company.phone}</p>
+        </div>
+      </body>
+      </html>
+    `
+  };
+}
+
+export async function sendInvoiceEmail(booking: any, vehicle: any, invoiceData: any) {
+  const email = await getInvoiceEmail(booking, vehicle, invoiceData);
+  return sendEmail({
+    to: booking.customer_email,
+    subject: email.subject,
+    html: email.html,
+  });
+}

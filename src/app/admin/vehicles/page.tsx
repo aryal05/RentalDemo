@@ -23,6 +23,34 @@ const statusCls = (s: string) => {
   return `${base} bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300`;
 };
 
+// Vehicle image preview component with error handling
+function VehicleImagePreview({ vehicle }: { vehicle: any }) {
+  const [hasError, setHasError] = useState(false);
+  
+  // Get image URL from multiple sources
+  const imgUrl = vehicle.primary_image_url || vehicle.image_url || 
+    (vehicle.vehicle_images && vehicle.vehicle_images.length > 0 
+      ? (vehicle.vehicle_images.find((img: any) => img.is_primary)?.url || vehicle.vehicle_images[0]?.url)
+      : null);
+  
+  if (!imgUrl || hasError) {
+    return (
+      <div className="flex h-10 w-14 items-center justify-center rounded-lg bg-slate-200 dark:bg-white/10">
+        <span className="material-symbols-outlined text-slate-400 text-[18px]">image_not_supported</span>
+      </div>
+    );
+  }
+  
+  return (
+    <img 
+      src={imgUrl} 
+      alt={vehicle.name || ''} 
+      className="h-10 w-14 rounded-lg object-cover"
+      onError={() => setHasError(true)}
+    />
+  );
+}
+
 const Field = ({ label, value }: { label: string, value: string }) => (
   <article className="rounded-xl border border-slate-200/90 bg-white/70 px-3 py-2 dark:border-white/10 dark:bg-slate-900/40">
     <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">{label}</p>
@@ -694,13 +722,7 @@ export default function AdminVehicles() {
                   <tr key={v.id} className="border-b border-slate-100 transition hover:bg-slate-50 dark:border-white/5 dark:hover:bg-white/5">
                     <td className="py-3 pr-3">
                       <div className="flex items-center gap-3">
-                        {v.primary_image_url || v.image_url ? (
-                          <img src={v.primary_image_url || v.image_url} alt="" className="h-10 w-14 rounded-lg object-cover" />
-                        ) : (
-                          <div className="flex h-10 w-14 items-center justify-center rounded-lg bg-slate-200 dark:bg-white/10">
-                            <span className="material-symbols-outlined text-slate-400 text-[18px]">image_not_supported</span>
-                          </div>
-                        )}
+                        <VehicleImagePreview vehicle={v} />
                         <div>
                           <button onClick={() => setDetailVehicle(v)} className="font-bold text-slate-900 hover:text-[#1f7668] hover:underline dark:text-white dark:hover:text-emerald-300">{v.name}</button>
                           <p className="text-xs text-slate-500 dark:text-slate-400">{v.brand}</p>

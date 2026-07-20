@@ -96,6 +96,9 @@ export default function AdminBookings() {
   const [createErrors, setCreateErrors] = useState<Record<string, string>>({});
   const [billModalState, setBillModalState] = useState<{ show: boolean, booking: any }>({ show: false, booking: null });
   const [savedInvoices, setSavedInvoices] = useState<Record<string, any>>({});
+  const [showCustomerEdit, setShowCustomerEdit] = useState(false);
+  const [customerEditForm, setCustomerEditForm] = useState<any>({});
+  const [savingCustomer, setSavingCustomer] = useState(false);
 
   // Restore detail view after reload or from global search (?detail=id)
   // Only restore if there's a URL param, NOT from sessionStorage (to prevent auto-redirect on fresh page load)
@@ -131,6 +134,8 @@ export default function AdminBookings() {
   const [showInspection, setShowInspection] = useState(false);
   const [inspectionType, setInspectionType] = useState<'before_trip' | 'after_trip'>('before_trip');
   const [inspectionBooking, setInspectionBooking] = useState<any>(null);
+  const [customerProfile, setCustomerProfile] = useState<any>(null);
+  const [loadingProfile, setLoadingProfile] = useState(false);
   const perPage = 8;
 
   const autoUpdateBookingStatus = async (bookings: any[]) => {
@@ -151,13 +156,47 @@ export default function AdminBookings() {
       }
       
       if (newStatus) {
-        updates.push({ id: b.id, status: newStatus });
+        updates.push({ id: b.id, status: newStatus, oldStatus: b.status, booking: b });
       }
     });
     
     if (updates.length > 0) {
       for (const update of updates) {
         await supabase.from('bookings').update({ status: update.status }).eq('id', update.id);
+        
+        // Auto-send trip emails based on status transition
+        if (update.booking.customer_email) {
+          const emailsSent = update.booking.trip_emails_sent || {};
+          const vehicle = update.booking.vehicles || { name: 'Vehicle', brand: '', model: '' };
+          
+          try {
+            if (update.status === 'active' && !emailsSent.trip_started) {
+              // Send trip started email
+              await fetch(`${window.location.origin}/api/send-email`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ type: 'trip_started', booking: update.booking, vehicle }),
+              });
+              await supabase.from('bookings').update({
+                trip_emails_sent: { ...emailsSent, trip_started: new Date().toISOString() }
+              }).eq('id', update.id);
+              console.log('✅ Auto-sent trip started email for booking:', update.id);
+            } else if (update.status === 'completed' && !emailsSent.trip_completed) {
+              // Send trip completed email
+              await fetch(`${window.location.origin}/api/send-email`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ type: 'after_trip', booking: update.booking, vehicle }),
+              });
+              await supabase.from('bookings').update({
+                trip_emails_sent: { ...emailsSent, trip_completed: new Date().toISOString() }
+              }).eq('id', update.id);
+              console.log('✅ Auto-sent trip completed email for booking:', update.id);
+            }
+          } catch (emailErr) {
+            console.error('Failed to auto-send trip email:', emailErr);
+          }
+        }
       }
     }
     
@@ -357,6 +396,25 @@ export default function AdminBookings() {
         });
       }
       
+      // Auto-send booking confirmed email when booking is created with confirmed status
+      if (createForm.customer_email && data && createForm.status === 'confirmed') {
+        try {
+          await fetch('/api/send-email', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ 
+              type: 'booking_confirmed', 
+              booking: { ...data, customer_name: createForm.customer_name }, 
+              vehicle: selectedVehicle 
+            }),
+          });
+          console.log('✅ Auto-sent booking confirmed email for new booking:', data.id);
+        } catch (emailErr) {
+          console.error('Failed to auto-send booking confirmed email:', emailErr);
+          // Don't block booking creation because of email failure
+        }
+      }
+      
       setShowCreate(false);
       setCreateForm({
         vehicle_id: '', customer_name: '', customer_email: '', customer_phone: '',
@@ -366,7 +424,7 @@ export default function AdminBookings() {
       setCreateErrors({});
       setVehicleSearch('');
       await fetch_();
-      toast.success('Manual booking created successfully!');
+      toast.success(createForm.customer_email ? 'Booking created & confirmation email sent!' : 'Manual booking created successfully!');
     } catch (err: any) {
       toast.error('Failed to create booking: ' + err.message);
     } finally {
@@ -424,21 +482,76 @@ export default function AdminBookings() {
       
       console.log(`Status updated successfully for booking ${id}`);
       
-      if (status === 'confirmed') { 
-        const booking = bookings.find((b: any) => b.id === id); 
-        if (booking) {
-          try { 
-            await supabase.from('invoices').insert({
-              booking_id: booking.id,
-              customer_name: booking.customer_name,
-              total_amount: booking.total_amount,
-              status: 'pending'
+      // Auto-send email based on status change
+      const booking = bookings.find((b: any) => b.id === id);
+      if (booking?.customer_email) {
+        const vehicle = booking.vehicles || { name: 'Vehicle', brand: '', model: '' };
+        const emailsSent = booking.trip_emails_sent || {};
+        
+        try {
+          if (status === 'confirmed') {
+            // Auto-send booking confirmed email
+            await fetch('/api/send-email', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ type: 'booking_confirmed', booking, vehicle }),
             });
-          } catch (err) {
-            console.log('Invoice creation skipped or failed:', err);
+            toast.success('Booking confirmed & email sent automatically');
+            console.log('✅ Auto-sent confirmed email');
+            
+            // Also create invoice
+            try { 
+              await supabase.from('invoices').insert({
+                booking_id: booking.id,
+                customer_name: booking.customer_name,
+                total_amount: booking.total_amount,
+                status: 'pending'
+              });
+            } catch (err) {
+              console.log('Invoice creation skipped or failed:', err);
+            }
+          } else if (status === 'active' && !emailsSent.trip_started) {
+            // Auto-send trip started email
+            await fetch('/api/send-email', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ type: 'trip_started', booking, vehicle }),
+            });
+            await supabase.from('bookings').update({
+              trip_emails_sent: { ...emailsSent, trip_started: new Date().toISOString() }
+            }).eq('id', id);
+            toast.success('Status set to Active & trip started email sent');
+            console.log('✅ Auto-sent trip started email');
+          } else if (status === 'completed' && !emailsSent.trip_completed) {
+            // Auto-send trip completed email
+            await fetch('/api/send-email', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ type: 'after_trip', booking, vehicle }),
+            });
+            await supabase.from('bookings').update({
+              trip_emails_sent: { ...emailsSent, trip_completed: new Date().toISOString() }
+            }).eq('id', id);
+            toast.success('Trip completed & thank you email sent');
+            console.log('✅ Auto-sent trip completed email');
           }
-        } 
-      } 
+        } catch (emailErr) {
+          console.error('Auto email send error:', emailErr);
+          // Don't block status update because of email failure
+        }
+      } else if (status === 'confirmed' && booking) {
+        // Still create invoice even without email
+        try { 
+          await supabase.from('invoices').insert({
+            booking_id: booking.id,
+            customer_name: booking.customer_name,
+            total_amount: booking.total_amount,
+            status: 'pending'
+          });
+        } catch (err) {
+          console.log('Invoice creation skipped or failed:', err);
+        }
+      }
       
       const fresh = await fetch_(); 
       if (detail?.id === id) {
@@ -687,6 +800,107 @@ export default function AdminBookings() {
     }
   };
 
+  useEffect(() => {
+    if (!detail) { setCustomerProfile(null); return; }
+    const fetchProfile = async () => {
+      setLoadingProfile(true);
+      try {
+        if (detail.user_id) {
+          const { data } = await supabase.from('user_profiles').select('*').eq('id', detail.user_id).maybeSingle();
+          if (data) { setCustomerProfile(data); setLoadingProfile(false); return; }
+        }
+        if (detail.customer_email) {
+          const { data } = await supabase.from('user_profiles').select('*').eq('email', detail.customer_email).maybeSingle();
+          if (data) { setCustomerProfile(data); setLoadingProfile(false); return; }
+        }
+        if (detail.customer_phone) {
+          const { data } = await supabase.from('user_profiles').select('*').ilike('phone', `%${detail.customer_phone.replace(/[\s\-\+]/g, '')}%`).maybeSingle();
+          if (data) { setCustomerProfile(data); setLoadingProfile(false); return; }
+        }
+        setCustomerProfile(null);
+      } catch { setCustomerProfile(null); }
+      setLoadingProfile(false);
+    };
+    fetchProfile();
+  }, [detail?.id]);
+
+  const openCustomerEdit = (profile: any, booking: any) => {
+    setCustomerEditForm({
+      id: profile?.id || null,
+      full_name: profile?.full_name || booking?.customer_name || '',
+      email: profile?.email || booking?.customer_email || '',
+      phone: profile?.phone || booking?.customer_phone || '',
+      gender: profile?.gender || '',
+      date_of_birth: profile?.date_of_birth || '',
+      address: profile?.address || '',
+      city: profile?.city || '',
+      country: profile?.country || 'Nepal',
+      license_number: profile?.license_number || '',
+      license_expiry: profile?.license_expiry || '',
+      citizenship_number: profile?.citizenship_number || '',
+      document_type: profile?.document_type || '',
+      document_number: profile?.document_number || '',
+    });
+    setShowCustomerEdit(true);
+  };
+
+  const handleSaveCustomerEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!customerEditForm.full_name?.trim()) { toast.warning('Full name is required'); return; }
+    setSavingCustomer(true);
+    try {
+      const profileData = {
+        full_name: customerEditForm.full_name.trim(),
+        email: customerEditForm.email?.trim() || null,
+        phone: customerEditForm.phone?.trim() || null,
+        gender: customerEditForm.gender || null,
+        date_of_birth: customerEditForm.date_of_birth || null,
+        address: customerEditForm.address?.trim() || null,
+        city: customerEditForm.city?.trim() || null,
+        country: customerEditForm.country?.trim() || null,
+        license_number: customerEditForm.license_number?.trim() || null,
+        license_expiry: customerEditForm.license_expiry || null,
+        citizenship_number: customerEditForm.citizenship_number?.trim() || null,
+        document_type: customerEditForm.document_type || null,
+        document_number: customerEditForm.document_number?.trim() || null,
+      };
+
+      if (customerEditForm.id) {
+        // Update existing profile
+        const { error } = await supabase.from('user_profiles').update(profileData).eq('id', customerEditForm.id);
+        if (error) throw error;
+      } else {
+        // Create new profile for guest customer
+        const { data: newProfile, error } = await supabase.from('user_profiles').insert({ ...profileData, role: 'customer', verification_status: 'pending' }).select().single();
+        if (error) throw error;
+        // Link booking to this new profile
+        if (detail?.id && newProfile) {
+          await supabase.from('bookings').update({ user_id: newProfile.id }).eq('id', detail.id);
+        }
+      }
+
+      // Also update booking's customer fields
+      if (detail?.id) {
+        await supabase.from('bookings').update({
+          customer_name: profileData.full_name,
+          customer_email: profileData.email,
+          customer_phone: profileData.phone,
+        }).eq('id', detail.id);
+      }
+
+      setShowCustomerEdit(false);
+      // Refresh detail and customer profile
+      const fresh = await fetch_();
+      const updatedBooking = fresh.find((x: any) => x.id === detail?.id);
+      if (updatedBooking) setDetail(updatedBooking);
+      toast.success('Customer details updated successfully!');
+    } catch (err: any) {
+      toast.error('Failed to update customer: ' + err.message);
+    } finally {
+      setSavingCustomer(false);
+    }
+  };
+
   if (loading) {
     return <div className="flex items-center justify-center py-20"><div className="h-10 w-10 border-[3px] border-[#2c766e] border-t-transparent rounded-full animate-spin" /></div>;
   }
@@ -702,6 +916,14 @@ export default function AdminBookings() {
     const isPaid = b.is_paid || b.payment_status === 'completed' || Number(b.paid_amount || 0) > 0;
     const payStatus = b.payment_status || (isPaid ? 'paid' : 'unpaid');
     const driverLabel = String(b.driver_option || 'self_drive').includes('with') ? 'With Driver' : 'Self Drive';
+    
+    // Properly calculate amounts
+    const baseAmount = Number(b.base_amount || 0);
+    const taxAmount = Number(b.tax_amount || 0);
+    const discountAmount = Number(b.discount_amount || 0);
+    const totalAmount = Number(b.total_amount || baseAmount + taxAmount - discountAmount);
+    const paidAmount = Number(b.paid_amount || 0);
+    const remainingAmount = Math.max(0, totalAmount - paidAmount);
     
     // Parse pickup/dropoff from notes
     const pickupLoc = b.notes?.match(/Pickup:\s*([^|]+)/)?.[1]?.trim() || b.pickup_location || 'Kathmandu';
@@ -739,7 +961,17 @@ export default function AdminBookings() {
                 </div>
               </div>
 
-              <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-white/10 dark:bg-white/5">
+                <div className="flex items-center justify-between mb-3">
+                  <h4 className="text-sm font-bold text-slate-700 dark:text-slate-200">
+                    <span className="material-symbols-outlined text-[16px] align-middle mr-1">info</span>
+                    Booking Information
+                  </h4>
+                  <button onClick={() => openCustomerEdit(customerProfile, b)} className="inline-flex items-center gap-1 rounded-lg border border-indigo-300 bg-indigo-100 px-2.5 py-1.5 text-[11px] font-semibold text-indigo-700 transition hover:bg-indigo-200 dark:border-indigo-500/30 dark:bg-indigo-500/20 dark:text-indigo-200 dark:hover:bg-indigo-500/30">
+                    <span className="material-symbols-outlined text-[14px]">edit</span> Edit Customer
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Field label="Customer" value={custName} />
                 <Field label="Customer Email" value={custEmail} />
                 <Field label="Customer Phone" value={custPhone} />
@@ -751,11 +983,12 @@ export default function AdminBookings() {
                 <Field label="Date To" value={b.end_date || '-'} />
                 <Field label="Pickup Time" value={b.pickup_time || '10:00'} />
                 <Field label="Payment" value={isPaid ? 'Yes' : 'No'} />
-                <Field label="Total" value={fmtNpr(b.total_amount)} />
-                <Field label="Base Amount" value={fmtNpr(b.base_amount)} />
-                {Number(b.tax_amount) > 0 && <Field label="Tax" value={fmtNpr(b.tax_amount)} />}
-                {Number(b.discount_amount) > 0 && <Field label="Discount" value={fmtNpr(b.discount_amount)} />}
+                <Field label="Total" value={fmtNpr(totalAmount)} />
+                <Field label="Base Amount" value={fmtNpr(baseAmount)} />
+                {taxAmount > 0 && <Field label="Tax" value={fmtNpr(taxAmount)} />}
+                {discountAmount > 0 && <Field label="Discount" value={`-${fmtNpr(discountAmount)}`} />}
                 {b.coupon_code && <Field label="Coupon Code" value={b.coupon_code} />}
+              </div>
               </div>
 
               {/* Payment Receipt Section */}
@@ -766,12 +999,12 @@ export default function AdminBookings() {
                     <button onClick={() => openEditModal(b)} className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-200">
                       <span className="material-symbols-outlined text-[14px]">edit</span> Edit Payment
                     </button>
-                    {(b.remaining_amount || Number(b.total_amount || 0) - Number(b.paid_amount || 0)) > 0 && (
+                    {remainingAmount > 0 && (
                       <button onClick={async () => {
-                        await supabase.from('bookings').update({ payment_status: 'completed', is_paid: true, paid_amount: b.total_amount, remaining_amount: 0 }).eq('id', b.id);
+                        await supabase.from('bookings').update({ payment_status: 'completed', is_paid: true, paid_amount: totalAmount, remaining_amount: 0 }).eq('id', b.id);
                         const fresh = await fetch_(); setDetail(fresh.find((x: any) => x.id === b.id) || null);
                       }} className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-700">
-                        <span className="material-symbols-outlined text-[14px]">check_circle</span> Collect Due {fmtNpr(b.remaining_amount || (Number(b.total_amount || 0) - Number(b.paid_amount || 0)))}
+                        <span className="material-symbols-outlined text-[14px]">check_circle</span> Collect Due {fmtNpr(remainingAmount)}
                       </button>
                     )}
                   </div>
@@ -779,9 +1012,9 @@ export default function AdminBookings() {
                 <div className="mt-3 grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
                   <Field label="Payment Status" value={b.payment_status || (isPaid ? 'completed' : 'unpaid')} />
                   <Field label="Payment Method" value={paymentDetail?.payment_method || paymentDetail?.method || 'Not specified'} />
-                  <Field label="Total Amount" value={fmtNpr(b.total_amount)} />
-                  <Field label="Paid Amount" value={fmtNpr(b.paid_amount)} />
-                  <Field label="Remaining Amount" value={fmtNpr(b.remaining_amount || (Number(b.total_amount || 0) - Number(b.paid_amount || 0)))} />
+                  <Field label="Total Amount" value={fmtNpr(totalAmount)} />
+                  <Field label="Paid Amount" value={fmtNpr(paidAmount)} />
+                  <Field label="Remaining Amount" value={fmtNpr(remainingAmount)} />
                 </div>
 
 
@@ -931,12 +1164,137 @@ export default function AdminBookings() {
                     <span className="material-symbols-outlined text-[16px]">send</span> Send After Trip Email
                   </button>
                 )}
+                <button onClick={async () => {
+                  if (!b.customer_email) {
+                    toast.error('No email address for this customer');
+                    return;
+                  }
+                  try {
+                    // Get or generate invoice data
+                    let invoicePayload = savedInvoices[b.id];
+                    if (!invoicePayload) {
+                      try {
+                        const { data: invoiceRow } = await supabase
+                          .from('booking_invoices')
+                          .select('invoice_data')
+                          .eq('booking_id', b.id)
+                          .maybeSingle();
+                        if (invoiceRow?.invoice_data) invoicePayload = invoiceRow.invoice_data;
+                      } catch {}
+                    }
+                    if (!invoicePayload) {
+                      // Generate fresh invoice data
+                      const days = b.start_date && b.end_date 
+                        ? Math.max(1, Math.ceil((Number(new Date(b.end_date)) - Number(new Date(b.start_date))) / 86400000) + 1) 
+                        : 1;
+                      const ratePerDay = days > 0 ? Number(b.base_amount || b.total_amount || 0) / days : 0;
+                      invoicePayload = {
+                        invoiceNumber: `INV-${b.booking_code?.replace('VB-', '') || Date.now().toString(36).toUpperCase().slice(-6)}`,
+                        issueDate: new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }),
+                        customer: { name: b.customer_name, contact: b.customer_phone },
+                        lineItems: [{ description: `${b.vehicles?.name || 'Vehicle'} Rental`, qty: `${days} Days`, rate: ratePerDay }],
+                        payment: {
+                          subtotal: b.base_amount || b.total_amount || 0,
+                          discount: b.discount_amount || 0,
+                          grandTotal: b.total_amount || 0,
+                          paid: b.paid_amount || 0,
+                          remarks: b.is_paid ? 'Paid in full' : (b.paid_amount > 0 ? `Partial paid. Remaining: NPR ${(b.total_amount - b.paid_amount).toLocaleString()}` : 'Payment pending')
+                        }
+                      };
+                    }
+                    const vehicle = b.vehicles || { name: 'Vehicle', brand: '', model: '' };
+                    const response = await fetch('/api/send-email', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ type: 'invoice', booking: b, vehicle, invoiceData: invoicePayload }),
+                    });
+                    const result = await response.json();
+                    if (result.success) {
+                      toast.success('Invoice sent to ' + b.customer_email);
+                    } else {
+                      toast.error('Failed to send invoice email');
+                    }
+                  } catch (error) {
+                    console.error('Failed to send invoice email:', error);
+                    toast.error('Failed to send invoice email');
+                  }
+                }} className="inline-flex items-center gap-1 rounded-xl border border-teal-300 bg-teal-50 px-3 py-2 text-sm font-semibold text-teal-700 transition hover:bg-teal-100 dark:border-teal-500/30 dark:bg-teal-500/10 dark:text-teal-300">
+                  <span className="material-symbols-outlined text-[16px]">forward_to_inbox</span> Send Invoice Email
+                </button>
                 <button onClick={() => openEditModal(b)} className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold transition hover:bg-slate-100 dark:border-white/10 dark:hover:bg-white/10">
                   <span className="material-symbols-outlined text-[16px]">edit</span> Edit Booking
                 </button>
                 <button onClick={() => handleDelete(b.id)} className="inline-flex items-center gap-1 rounded-xl border border-rose-300 px-3 py-2 text-sm font-semibold text-rose-600 transition hover:bg-rose-50 dark:border-rose-500/30 dark:hover:bg-rose-500/10">
                   <span className="material-symbols-outlined text-[16px]">delete</span> Delete Booking
                 </button>
+              </div>
+
+              {/* ── Customer Details Section ── */}
+              <div className="mt-4 rounded-xl border border-indigo-200 bg-indigo-50 p-4 dark:border-indigo-500/30 dark:bg-indigo-500/10">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-sm font-extrabold text-indigo-800 dark:text-indigo-200">
+                    <span className="material-symbols-outlined text-[16px] align-middle mr-1">person</span>
+                    Customer Details
+                  </h4>
+                  <button onClick={() => openCustomerEdit(customerProfile, b)} className="inline-flex items-center gap-1 rounded-lg border border-indigo-300 bg-indigo-100 px-2.5 py-1.5 text-[11px] font-semibold text-indigo-700 transition hover:bg-indigo-200 dark:border-indigo-500/30 dark:bg-indigo-500/20 dark:text-indigo-200 dark:hover:bg-indigo-500/30">
+                    <span className="material-symbols-outlined text-[14px]">edit</span> Edit Customer
+                  </button>
+                </div>
+                {loadingProfile ? (
+                  <p className="mt-2 text-xs text-slate-500">Loading customer profile...</p>
+                ) : customerProfile ? (
+                  <div className="mt-3 space-y-3">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-xs">
+                      <Field label="Full Name" value={customerProfile.full_name || custName} />
+                      <Field label="Email" value={customerProfile.email || custEmail} />
+                      <Field label="Phone" value={customerProfile.phone || custPhone} />
+                      <Field label="Gender" value={customerProfile.gender || '-'} />
+                      <Field label="Date of Birth" value={customerProfile.date_of_birth || '-'} />
+                      <Field label="Address" value={customerProfile.address || [customerProfile.city, customerProfile.country].filter(Boolean).join(', ') || '-'} />
+                      <Field label="License Number" value={customerProfile.license_number || customerProfile.document_number || '-'} />
+                      <Field label="Citizenship Number" value={customerProfile.citizenship_number || '-'} />
+                    </div>
+                    {/* Document Images */}
+                    {(customerProfile.license_front_url || customerProfile.license_back_url || customerProfile.citizenship_front_url || customerProfile.citizenship_back_url || customerProfile.document_front_url || customerProfile.document_back_url) && (
+                      <div className="mt-2">
+                        <p className="text-xs font-bold text-indigo-700 dark:text-indigo-300 mb-2">Documents</p>
+                        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                          {(customerProfile.license_front_url || customerProfile.document_front_url) && (
+                            <a href={customerProfile.license_front_url || customerProfile.document_front_url} target="_blank" rel="noopener noreferrer" className="group">
+                              <img src={customerProfile.license_front_url || customerProfile.document_front_url} alt="License Front" className="h-28 w-full rounded-lg border border-indigo-200 object-cover transition group-hover:scale-[1.02]" />
+                              <p className="mt-1 text-[10px] font-semibold text-indigo-600 text-center">License Front</p>
+                            </a>
+                          )}
+                          {(customerProfile.license_back_url || customerProfile.document_back_url) && (
+                            <a href={customerProfile.license_back_url || customerProfile.document_back_url} target="_blank" rel="noopener noreferrer" className="group">
+                              <img src={customerProfile.license_back_url || customerProfile.document_back_url} alt="License Back" className="h-28 w-full rounded-lg border border-indigo-200 object-cover transition group-hover:scale-[1.02]" />
+                              <p className="mt-1 text-[10px] font-semibold text-indigo-600 text-center">License Back</p>
+                            </a>
+                          )}
+                          {customerProfile.citizenship_front_url && (
+                            <a href={customerProfile.citizenship_front_url} target="_blank" rel="noopener noreferrer" className="group">
+                              <img src={customerProfile.citizenship_front_url} alt="Citizenship Front" className="h-28 w-full rounded-lg border border-indigo-200 object-cover transition group-hover:scale-[1.02]" />
+                              <p className="mt-1 text-[10px] font-semibold text-indigo-600 text-center">Citizenship Front</p>
+                            </a>
+                          )}
+                          {customerProfile.citizenship_back_url && (
+                            <a href={customerProfile.citizenship_back_url} target="_blank" rel="noopener noreferrer" className="group">
+                              <img src={customerProfile.citizenship_back_url} alt="Citizenship Back" className="h-28 w-full rounded-lg border border-indigo-200 object-cover transition group-hover:scale-[1.02]" />
+                              <p className="mt-1 text-[10px] font-semibold text-indigo-600 text-center">Citizenship Back</p>
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2 text-xs">
+                    <Field label="Customer Name" value={custName} />
+                    <Field label="Email" value={custEmail} />
+                    <Field label="Phone" value={custPhone} />
+                    <p className="col-span-2 text-[11px] text-slate-400">No registered customer profile found. Details shown from booking record.</p>
+                  </div>
+                )}
               </div>
             </article>
 
@@ -1002,6 +1360,53 @@ export default function AdminBookings() {
                   <textarea rows={3} value={editForm.notes || ''} onChange={(e) => setEditForm({ ...editForm, notes: e.target.value })} className={inp}></textarea>
                 </label>
                 <button type="submit" disabled={saving} className="rounded-xl bg-[#1f7668] px-3 py-2 text-sm font-semibold text-white transition hover:bg-[#185f54] disabled:opacity-50">{saving ? 'Saving…' : 'Save Changes'}</button>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* Customer Edit Drawer */}
+        {showCustomerEdit && (
+          <div className="fixed inset-0 z-50 flex justify-end">
+            <div className="absolute inset-0 bg-black/40" onClick={() => setShowCustomerEdit(false)}></div>
+            <div className="relative w-full max-w-md overflow-y-auto bg-white p-6 shadow-2xl dark:bg-[#1a2228]">
+              <div className="mb-4 flex items-center justify-between">
+                <div><h3 className="text-lg font-extrabold">Edit Customer Details</h3><p className="text-xs text-slate-500 dark:text-slate-400">Update customer info for this booking</p></div>
+                <button onClick={() => setShowCustomerEdit(false)} className="rounded-lg p-2 hover:bg-slate-100 dark:hover:bg-white/10"><span className="material-symbols-outlined">close</span></button>
+              </div>
+              <form onSubmit={handleSaveCustomerEdit} className="space-y-3">
+                <div className="rounded-xl border border-slate-200 p-3 dark:border-white/10">
+                  <p className="text-xs font-bold text-slate-600 dark:text-slate-300 mb-2">Personal Info</p>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <label className="block space-y-1"><span className="text-xs font-semibold">Full Name <span className="text-rose-500">*</span></span><input type="text" value={customerEditForm.full_name || ''} onChange={(e) => setCustomerEditForm({ ...customerEditForm, full_name: e.target.value })} required className={inp} /></label>
+                    <label className="block space-y-1"><span className="text-xs font-semibold">Email</span><input type="email" value={customerEditForm.email || ''} onChange={(e) => setCustomerEditForm({ ...customerEditForm, email: e.target.value })} className={inp} /></label>
+                    <label className="block space-y-1"><span className="text-xs font-semibold">Phone</span><input type="tel" value={customerEditForm.phone || ''} onChange={(e) => setCustomerEditForm({ ...customerEditForm, phone: e.target.value })} className={inp} /></label>
+                    <label className="block space-y-1"><span className="text-xs font-semibold">Gender</span><select value={customerEditForm.gender || ''} onChange={(e) => setCustomerEditForm({ ...customerEditForm, gender: e.target.value })} className={inp}><option value="">Select</option><option value="male">Male</option><option value="female">Female</option><option value="other">Other</option></select></label>
+                    <label className="block space-y-1"><span className="text-xs font-semibold">Date of Birth</span><input type="date" value={customerEditForm.date_of_birth || ''} onChange={(e) => setCustomerEditForm({ ...customerEditForm, date_of_birth: e.target.value })} className={inp} /></label>
+                    <label className="block space-y-1"><span className="text-xs font-semibold">Address</span><input type="text" value={customerEditForm.address || ''} onChange={(e) => setCustomerEditForm({ ...customerEditForm, address: e.target.value })} className={inp} /></label>
+                    <label className="block space-y-1"><span className="text-xs font-semibold">City</span><input type="text" value={customerEditForm.city || ''} onChange={(e) => setCustomerEditForm({ ...customerEditForm, city: e.target.value })} className={inp} /></label>
+                    <label className="block space-y-1"><span className="text-xs font-semibold">Country</span><input type="text" value={customerEditForm.country || ''} onChange={(e) => setCustomerEditForm({ ...customerEditForm, country: e.target.value })} className={inp} /></label>
+                  </div>
+                </div>
+                <div className="rounded-xl border border-blue-200 bg-blue-50/50 p-3 dark:border-blue-500/20 dark:bg-blue-500/5">
+                  <p className="text-xs font-bold text-blue-700 dark:text-blue-300 mb-2">License Details</p>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <label className="block space-y-1"><span className="text-xs font-semibold">License Number</span><input type="text" value={customerEditForm.license_number || ''} onChange={(e) => setCustomerEditForm({ ...customerEditForm, license_number: e.target.value })} className={inp} /></label>
+                    <label className="block space-y-1"><span className="text-xs font-semibold">License Expiry</span><input type="date" value={customerEditForm.license_expiry || ''} onChange={(e) => setCustomerEditForm({ ...customerEditForm, license_expiry: e.target.value })} className={inp} /></label>
+                  </div>
+                </div>
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 dark:border-emerald-500/20 dark:bg-emerald-500/5">
+                  <p className="text-xs font-bold text-emerald-700 dark:text-emerald-300 mb-2">Citizenship / ID</p>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <label className="block space-y-1"><span className="text-xs font-semibold">Citizenship Number</span><input type="text" value={customerEditForm.citizenship_number || ''} onChange={(e) => setCustomerEditForm({ ...customerEditForm, citizenship_number: e.target.value })} className={inp} /></label>
+                    <label className="block space-y-1"><span className="text-xs font-semibold">Document Type</span><select value={customerEditForm.document_type || ''} onChange={(e) => setCustomerEditForm({ ...customerEditForm, document_type: e.target.value })} className={inp}><option value="">Select</option><option value="citizenship">Citizenship</option><option value="passport">Passport</option><option value="national_id">National ID</option></select></label>
+                    <label className="block space-y-1 sm:col-span-2"><span className="text-xs font-semibold">Document Number</span><input type="text" value={customerEditForm.document_number || ''} onChange={(e) => setCustomerEditForm({ ...customerEditForm, document_number: e.target.value })} className={inp} /></label>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3 pt-2">
+                  <button type="submit" disabled={savingCustomer} className="rounded-xl bg-[#1f7668] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#185f54] disabled:opacity-50">{savingCustomer ? 'Saving...' : 'Save Customer'}</button>
+                  <button type="button" onClick={() => setShowCustomerEdit(false)} className="rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-semibold transition hover:bg-slate-100 dark:border-white/10 dark:hover:bg-white/10">Cancel</button>
+                </div>
               </form>
             </div>
           </div>
