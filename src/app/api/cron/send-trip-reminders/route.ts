@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import supabase from '@/lib/supabase';
 import { sendBeforeTripReminderEmail } from '@/services/email.service';
 
+export const dynamic = 'force-dynamic';
+
 // This endpoint should be called by a cron job (e.g., Vercel Cron Jobs, GitHub Actions, or external cron service)
 // Recommended schedule: Run daily at 9 AM
 export async function GET(request: Request) {

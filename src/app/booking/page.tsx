@@ -26,6 +26,8 @@ function BookingContent() {
   const [customerName, setCustomerName] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
+  const [licenseNumber, setLicenseNumber] = useState('');
+  const [citizenshipNumber, setCitizenshipNumber] = useState('');
   const [pickupLocation, setPickupLocation] = useState('');
   const [dropoffLocation, setDropoffLocation] = useState('');
   const [notes, setNotes] = useState('');
@@ -179,6 +181,7 @@ function BookingContent() {
       const result = await createBooking({
         vehicle_id: vehicleId, start_date: startDate, end_date: endDate, pickup_time: pickupTime,
         driver_option: driverOption, customer_name: customerName, customer_email: customerEmail, customer_phone: customerPhone,
+        license_number: licenseNumber, citizenship_number: citizenshipNumber,
         pickup_location: pickupLocation, dropoff_location: dropoffLocation, notes, coupon_code: couponCode || null, discount_percent: discountPercent, discount_amount: quote?.discountAmount || 0,
         base_amount: quote?.base || 0, service_fee: 0, total_amount: quote?.total || 0,
       });
@@ -296,6 +299,17 @@ function BookingContent() {
                 }} required placeholder="98XXXXXXXX" maxLength={10} className={`${inputCls} ${fieldErrors.customerPhone ? 'border-rose-400' : ''}`} />
                 {fieldErrors.customerPhone && <span className="text-[11px] text-rose-600">{fieldErrors.customerPhone}</span>}
                 <span className="text-[10px] text-[#6b8285]">Nepal number: starts with 97 or 98, 10 digits</span>
+              </label>
+              <label className="grid gap-1 content-start">
+                <span className="text-[12px] font-semibold text-[#315154]">License Number (Optional)</span>
+                <input type="text" value={licenseNumber} onChange={(e) => setLicenseNumber(e.target.value)} placeholder="License number" className={inputCls} />
+              </label>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="grid gap-1 content-start">
+                <span className="text-[12px] font-semibold text-[#315154]">Citizenship Number (Optional)</span>
+                <input type="text" value={citizenshipNumber} onChange={(e) => setCitizenshipNumber(e.target.value)} placeholder="Citizenship number" className={inputCls} />
               </label>
               <label className="grid gap-1 content-start">
                 <span className="text-[12px] font-semibold text-[#315154]">Promo Code</span>

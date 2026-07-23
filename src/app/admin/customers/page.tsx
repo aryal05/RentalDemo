@@ -88,6 +88,14 @@ export default function AdminCustomers() {
   const [formData, setFormData] = useState<any>({});
   const [uploadingDoc, setUploadingDoc] = useState<string | null>(null);
 
+  // Lightbox state for document preview
+  const [lightbox, setLightbox] = useState<{ url: string; label: string; isPdf: boolean } | null>(null);
+  const openLightbox = (url: string, label: string) => {
+    const isPdf = url.toLowerCase().includes('.pdf') || url.toLowerCase().includes('application/pdf');
+    setLightbox({ url, label, isPdf });
+  };
+  const closeLightbox = () => setLightbox(null);
+
   // Toast notifications
   const toast = useToast();
 
@@ -104,6 +112,7 @@ export default function AdminCustomers() {
   const licenseFrontRef = useRef<HTMLInputElement>(null);
   const citizenshipFrontRef = useRef<HTMLInputElement>(null);
   const citizenshipBackRef = useRef<HTMLInputElement>(null);
+  const agreementRef = useRef<HTMLInputElement>(null);
   // Camera refs (mobile capture)
   const licenseFrontCamRef = useRef<HTMLInputElement>(null);
   const citizenshipFrontCamRef = useRef<HTMLInputElement>(null);
@@ -179,20 +188,81 @@ export default function AdminCustomers() {
     if (!file) return;
     // Reset input so the same file can be re-selected for replacement
     e.target.value = '';
-    if (!['image/jpeg', 'image/png', 'image/webp', 'image/jpg'].includes(file.type)) { toast.error('Please upload a valid image file (JPG, PNG, or WebP)'); return; }
-    if (file.size > 5 * 1024 * 1024) { toast.error('File size must be less than 5MB'); return; }
-    // Auto-crop document image to remove extra whitespace and edges
-    const croppedFile = await cropDocumentImage(file);
-    const customerId = formData.id || `new-${Date.now()}`;
-    const url = await uploadDocumentImage(croppedFile, customerId, fieldName);
-    if (url) {
-      setFormData((prev: any) => ({ ...prev, [fieldName]: url }));
-      toast.success('Document uploaded & auto-cropped successfully');
+    
+    const validImageTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/jpg'];
+    const validPdfTypes = ['application/pdf'];
+    
+    if (!validImageTypes.includes(file.type) && !validPdfTypes.includes(file.type)) {
+      toast.error('Please upload a valid image file (JPG, PNG, or WebP) or PDF'); 
+      return;
+    }
+    
+    const maxSize = file.type === 'application/pdf' ? 10 * 1024 * 1024 : 5 * 1024 * 1024;
+    if (file.size > maxSize) { 
+      toast.error(`File size must be less than ${file.type === 'application/pdf' ? '10MB' : '5MB'}`); 
+      return; 
+    }
+    
+    setUploadingDoc(fieldName);
+    try {
+      const customerId = formData.id || `new-${Date.now()}`;
+      let url: string | null = null;
+      
+      if (file.type === 'application/pdf') {
+        // Upload PDF directly without cropping
+        const timestamp = Date.now().toString(36);
+        const fileName = `${customerId.substring(0, 8)}_${fieldName.substring(0, 10)}_${timestamp}.pdf`;
+        // Upload as Blob to preserve file properties
+        const blob = new Blob([file], { type: 'application/pdf' });
+        const { error } = await supabase.storage.from('customer-documents').upload(fileName, blob, { upsert: true });
+        if (error) { toast.error('Upload failed: ' + error.message); return; }
+        const { data: urlData } = supabase.storage.from('customer-documents').getPublicUrl(fileName);
+        url = urlData?.publicUrl || null;
+      } else {
+        // Auto-crop document image to remove extra whitespace and edges
+        const croppedFile = await cropDocumentImage(file);
+        url = await uploadDocumentImage(croppedFile, customerId, fieldName);
+      }
+      
+      if (url) {
+        setFormData((prev: any) => ({ ...prev, [fieldName]: url }));
+        toast.success('Document uploaded successfully');
+      }
+    } catch (err) { 
+      console.error('Document upload failed:', err); 
+      toast.error('Document upload failed. Please try again.'); 
+    } finally { 
+      setUploadingDoc(null); 
     }
   };
 
+  const handleAgreementUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = '';
+    if (file.type !== 'application/pdf') { toast.error('Please upload a PDF file only'); return; }
+    if (file.size > 10 * 1024 * 1024) { toast.error('File size must be less than 10MB'); return; }
+    
+    setUploadingDoc('agreement');
+    try {
+      const customerId = formData.id || `new-${Date.now()}`;
+      const timestamp = Date.now().toString(36);
+      const fileName = `${customerId.substring(0, 8)}_agreement_${timestamp}.pdf`;
+      // Upload as Blob to preserve file properties
+      const blob = new Blob([file], { type: 'application/pdf' });
+      const { error } = await supabase.storage.from('customer-documents').upload(fileName, blob, { upsert: true });
+      if (error) { toast.error('Upload failed: ' + error.message); return; }
+      const { data: urlData } = supabase.storage.from('customer-documents').getPublicUrl(fileName);
+      const url = urlData?.publicUrl || null;
+      if (url) {
+        setFormData((prev: any) => ({ ...prev, agreement_url: url }));
+        toast.success('Agreement uploaded successfully');
+      }
+    } catch (err) { console.error('Agreement upload failed:', err); toast.error('Agreement upload failed. Please try again.'); } finally { setUploadingDoc(null); }
+  };
+
   const openAddModal = () => {
-    setFormData({ full_name: '', email: '', phone: '', gender: '', date_of_birth: '', address: '', city: '', country: 'Nepal', document_type: '', document_number: '', license_number: '', license_expiry: '', citizenship_number: '', license_front_url: '', citizenship_front_url: '', citizenship_back_url: '', verification_status: 'pending' });
+    setFormData({ full_name: '', email: '', phone: '', gender: '', date_of_birth: '', address: '', city: '', country: 'Nepal', document_type: '', document_number: '', license_number: '', license_expiry: '', citizenship_number: '', license_front_url: '', citizenship_front_url: '', citizenship_back_url: '', agreement_url: '', verification_status: 'pending' });
     setShowAddModal(true);
   };
 
@@ -223,6 +293,7 @@ export default function AdminCustomers() {
         citizenship_front_url: formData.citizenship_front_url || null, 
         citizenship_back_url: formData.citizenship_back_url || null,
         document_front_url: formData.license_front_url || null,
+        agreement_url: formData.agreement_url || null,
         verification_status: formData.verification_status || 'pending', 
         role: 'customer',
       }).select().single();
@@ -245,6 +316,7 @@ export default function AdminCustomers() {
       license_expiry: customer.license_expiry || '', citizenship_number: customer.citizenship_number || '',
       license_front_url: customer.license_front_url || customer.document_front_url || '',
       citizenship_front_url: customer.citizenship_front_url || '', citizenship_back_url: customer.citizenship_back_url || '',
+      agreement_url: customer.agreement_url || '',
       verification_status: customer.verification_status === 'guest' ? 'pending' : (customer.verification_status || 'pending'),
     });
     setShowEditModal(true);
@@ -273,6 +345,7 @@ export default function AdminCustomers() {
         citizenship_front_url: formData.citizenship_front_url || null, 
         citizenship_back_url: formData.citizenship_back_url || null,
         document_front_url: formData.license_front_url || null,
+        agreement_url: formData.agreement_url || null,
         verification_status: formData.verification_status || 'pending',
       };
 
@@ -362,13 +435,38 @@ export default function AdminCustomers() {
   const renderCustomerForm = (isEdit: boolean) => {
     const onSubmit = isEdit ? handleEditCustomer : handleAddCustomer;
 
-    const DocUploadField = ({ label, fieldName, browseRef, cameraRef }: { label: string, fieldName: string, browseRef: React.RefObject<HTMLInputElement | null>, cameraRef: React.RefObject<HTMLInputElement | null> }) => (
+    const DocUploadField = ({ label, fieldName, browseRef, cameraRef }: { label: string, fieldName: string, browseRef: React.RefObject<HTMLInputElement | null>, cameraRef: React.RefObject<HTMLInputElement | null> }) => {
+      const isPdf = formData[fieldName]?.toLowerCase().endsWith('.pdf') || (formData[fieldName] && formData[fieldName].includes('application/pdf'));
+      
+      return (
       <div className="space-y-2">
         <span className="text-xs font-semibold">{label}</span>
         <div className="flex items-center gap-3">
           {formData[fieldName] ? (
             <div className="relative group">
-              <img src={formData[fieldName]} alt={label} className="h-24 w-36 rounded-lg border border-slate-200 object-contain bg-white p-1 dark:border-white/10 dark:bg-slate-800" />
+              <button type="button" onClick={() => openLightbox(formData[fieldName], label)}
+                className="flex h-24 w-36 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 p-1.5 dark:border-white/10 dark:bg-slate-800 hover:border-[#1f7668] transition overflow-hidden">
+                {isPdf ? (
+                  <div className="flex flex-col items-center gap-1">
+                    <span className="material-symbols-outlined text-[36px] text-red-500">picture_as_pdf</span>
+                    <p className="text-[10px] font-semibold text-slate-600 dark:text-slate-300">PDF — Click to view</p>
+                  </div>
+                ) : (
+                  <div className="relative w-full h-full">
+                    <img src={formData[fieldName]} alt={label}
+                      className="w-full h-full object-cover rounded"
+                      onError={(e) => { (e.target as HTMLImageElement).style.display='none'; (e.target as HTMLImageElement).nextElementSibling?.classList.remove('hidden'); }}
+                    />
+                    <div className="hidden absolute inset-0 flex flex-col items-center justify-center gap-1">
+                      <span className="material-symbols-outlined text-[28px] text-slate-400">broken_image</span>
+                      <p className="text-[9px] text-slate-400">Click to view</p>
+                    </div>
+                    <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition bg-black/30 rounded">
+                      <span className="material-symbols-outlined text-white text-[22px]">zoom_in</span>
+                    </div>
+                  </div>
+                )}
+              </button>
               <button type="button" onClick={() => setFormData((p: any) => ({ ...p, [fieldName]: '' }))} className="absolute -right-2 -top-2 rounded-full bg-rose-500 p-0.5 text-white opacity-0 transition group-hover:opacity-100">
                 <span className="material-symbols-outlined text-[14px]">close</span>
               </button>
@@ -380,7 +478,7 @@ export default function AdminCustomers() {
           )}
           <div className="flex-1">
             {/* Browse input (file picker) */}
-            <input type="file" ref={browseRef as React.LegacyRef<HTMLInputElement>} accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => handleFileUpload(e, fieldName)} />
+            <input type="file" ref={browseRef as React.LegacyRef<HTMLInputElement>} accept="image/jpeg,image/png,image/webp,application/pdf" className="hidden" onChange={(e) => handleFileUpload(e, fieldName)} />
             {/* Camera input (mobile capture) */}
             <input type="file" ref={cameraRef as React.LegacyRef<HTMLInputElement>} accept="image/*" capture="environment" className="hidden" onChange={(e) => handleFileUpload(e, fieldName)} />
 
@@ -403,11 +501,12 @@ export default function AdminCustomers() {
                 {uploadingDoc === fieldName ? 'Uploading…' : formData[fieldName] ? 'Replace Image' : 'Upload Image'}
               </button>
             )}
-            <p className="mt-1 text-[10px] text-slate-400">Auto-cropped • JPG, PNG, WebP • Max 5MB</p>
+            <p className="mt-1 text-[10px] text-slate-400">JPG, PNG, WebP, PDF • Max 10MB</p>
           </div>
         </div>
       </div>
-    );
+      );
+    };
 
     return (
       <form onSubmit={onSubmit} className="space-y-4">
@@ -444,6 +543,44 @@ export default function AdminCustomers() {
           <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <DocUploadField label="Citizenship Front" fieldName="citizenship_front_url" browseRef={citizenshipFrontRef} cameraRef={citizenshipFrontCamRef} />
             <DocUploadField label="Citizenship Back" fieldName="citizenship_back_url" browseRef={citizenshipBackRef} cameraRef={citizenshipBackCamRef} />
+          </div>
+        </div>
+
+        {/* Agreement Section */}
+        <div className="rounded-2xl border border-blue-200 bg-blue-50/50 p-4 dark:border-blue-500/20 dark:bg-blue-500/5">
+          <h4 className="text-sm font-bold text-blue-800 dark:text-blue-200 mb-3"><span className="material-symbols-outlined text-[16px] align-middle mr-1">description</span>Agreement Document</h4>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Upload signed agreement document (PDF only, max 10MB).</p>
+          <div className="mt-3">
+            {formData.agreement_url ? (
+              <div className="relative group inline-block">
+                <a href={formData.agreement_url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
+                  <span className="material-symbols-outlined text-[18px] text-red-500">picture_as_pdf</span>
+                  View Agreement PDF
+                </a>
+                <button type="button" onClick={() => setFormData((p: any) => ({ ...p, agreement_url: '' }))} className="absolute -right-2 -top-2 rounded-full bg-rose-500 p-0.5 text-white opacity-0 transition group-hover:opacity-100">
+                  <span className="material-symbols-outlined text-[14px]">close</span>
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-3">
+                <input
+                  ref={agreementRef}
+                  type="file"
+                  accept="application/pdf"
+                  onChange={handleAgreementUpload}
+                  disabled={uploadingDoc === 'agreement'}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => agreementRef.current?.click()}
+                  disabled={uploadingDoc === 'agreement'}
+                  className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 disabled:opacity-50"
+                >
+                  {uploadingDoc === 'agreement' ? 'Uploading...' : 'Upload Agreement PDF'}
+                </button>
+              </div>
+            )}
           </div>
         </div>
         {isEdit && (<div className="rounded-xl border border-slate-200 p-4 dark:border-white/10"><label className="block space-y-1"><span className="text-xs font-semibold">Verification Status</span><select value={formData.verification_status || 'pending'} onChange={(e) => setFormData({ ...formData, verification_status: e.target.value })} className={inp}><option value="pending">Pending</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select></label></div>)}
@@ -553,11 +690,15 @@ export default function AdminCustomers() {
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Driving license front image uploaded by customer or admin.</p>
               {(row.license_front_url || row.document_front_url) ? (
                 <div className="mt-3">
-                  <div className="group inline-flex flex-col gap-2 rounded-2xl border border-blue-200 bg-white p-2.5 transition hover:border-[#1f7668]/40 dark:border-white/10 dark:bg-white/5">
-                    <a href={row.license_front_url || row.document_front_url} target="_blank" rel="noopener noreferrer" className="overflow-hidden rounded-xl">
+                  <div className="group inline-flex flex-col gap-2 rounded-2xl border border-blue-200 bg-white p-2.5 transition hover:border-[#1f7668]/40 dark:border-white/10 dark:bg-white/5 cursor-pointer"
+                    onClick={() => openLightbox(row.license_front_url || row.document_front_url, 'License Front')}>
+                    <div className="relative overflow-hidden rounded-xl">
                       <img src={row.license_front_url || row.document_front_url} alt="License front" className="h-48 w-full rounded-xl border border-slate-200 object-contain bg-white p-1 transition duration-300 group-hover:scale-[1.02] dark:border-white/10 dark:bg-slate-800" />
-                    </a>
-                    <p className="text-center text-xs font-semibold text-blue-700">License Front</p>
+                      <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition bg-black/30 rounded-xl">
+                        <span className="material-symbols-outlined text-white text-[32px]">zoom_in</span>
+                      </div>
+                    </div>
+                    <p className="text-center text-xs font-semibold text-blue-700">License Front — Click to preview</p>
                   </div>
                 </div>
               ) : (<p className="mt-3 text-[11px] text-slate-400 dark:text-slate-500">No license document uploaded</p>)}
@@ -567,10 +708,49 @@ export default function AdminCustomers() {
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Citizenship/ID images uploaded by customer or admin.</p>
               {(row.citizenship_front_url || row.citizenship_back_url) ? (
                 <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                  {row.citizenship_front_url && (<div className="group inline-flex flex-col gap-2 rounded-2xl border border-emerald-200 bg-white p-2.5 transition hover:border-[#1f7668]/40 dark:border-white/10 dark:bg-white/5"><a href={row.citizenship_front_url} target="_blank" rel="noopener noreferrer" className="overflow-hidden rounded-xl"><img src={row.citizenship_front_url} alt="Citizenship front" className="h-44 w-full rounded-xl border border-slate-200 object-contain bg-white p-1 transition duration-300 group-hover:scale-[1.02] dark:border-white/10 dark:bg-slate-800" /></a><p className="text-center text-xs font-semibold text-emerald-700">Citizenship Front</p></div>)}
-                  {row.citizenship_back_url && (<div className="group inline-flex flex-col gap-2 rounded-2xl border border-emerald-200 bg-white p-2.5 transition hover:border-[#1f7668]/40 dark:border-white/10 dark:bg-white/5"><a href={row.citizenship_back_url} target="_blank" rel="noopener noreferrer" className="overflow-hidden rounded-xl"><img src={row.citizenship_back_url} alt="Citizenship back" className="h-44 w-full rounded-xl border border-slate-200 object-contain bg-white p-1 transition duration-300 group-hover:scale-[1.02] dark:border-white/10 dark:bg-slate-800" /></a><p className="text-center text-xs font-semibold text-emerald-700">Citizenship Back</p></div>)}
+                  {row.citizenship_front_url && (
+                    <div className="group inline-flex flex-col gap-2 rounded-2xl border border-emerald-200 bg-white p-2.5 transition hover:border-[#1f7668]/40 dark:border-white/10 dark:bg-white/5 cursor-pointer"
+                      onClick={() => openLightbox(row.citizenship_front_url, 'Citizenship Front')}>
+                      <div className="relative overflow-hidden rounded-xl">
+                        <img src={row.citizenship_front_url} alt="Citizenship front" className="h-44 w-full rounded-xl border border-slate-200 object-contain bg-white p-1 transition duration-300 group-hover:scale-[1.02] dark:border-white/10 dark:bg-slate-800" />
+                        <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition bg-black/30 rounded-xl">
+                          <span className="material-symbols-outlined text-white text-[32px]">zoom_in</span>
+                        </div>
+                      </div>
+                      <p className="text-center text-xs font-semibold text-emerald-700">Citizenship Front</p>
+                    </div>
+                  )}
+                  {row.citizenship_back_url && (
+                    <div className="group inline-flex flex-col gap-2 rounded-2xl border border-emerald-200 bg-white p-2.5 transition hover:border-[#1f7668]/40 dark:border-white/10 dark:bg-white/5 cursor-pointer"
+                      onClick={() => openLightbox(row.citizenship_back_url, 'Citizenship Back')}>
+                      <div className="relative overflow-hidden rounded-xl">
+                        <img src={row.citizenship_back_url} alt="Citizenship back" className="h-44 w-full rounded-xl border border-slate-200 object-contain bg-white p-1 transition duration-300 group-hover:scale-[1.02] dark:border-white/10 dark:bg-slate-800" />
+                        <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition bg-black/30 rounded-xl">
+                          <span className="material-symbols-outlined text-white text-[32px]">zoom_in</span>
+                        </div>
+                      </div>
+                      <p className="text-center text-xs font-semibold text-emerald-700">Citizenship Back</p>
+                    </div>
+                  )}
                 </div>
               ) : (<p className="mt-3 text-[11px] text-slate-400 dark:text-slate-500">No citizenship document uploaded</p>)}
+            </article>
+            <article className="rounded-2xl border border-blue-200 bg-blue-50/50 p-4 dark:border-blue-500/20 dark:bg-blue-500/5">
+              <h4 className="text-sm font-extrabold text-blue-800 dark:text-blue-200"><span className="material-symbols-outlined text-[16px] align-middle mr-1">description</span>Agreement Document</h4>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Signed agreement document (PDF).</p>
+              {row.agreement_url ? (
+                <div className="mt-3 flex items-center gap-2">
+                  <button type="button" onClick={() => openLightbox(row.agreement_url, 'Agreement Document')}
+                    className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 transition">
+                    <span className="material-symbols-outlined text-[18px] text-red-500">picture_as_pdf</span>
+                    Preview Agreement PDF
+                  </button>
+                  <a href={row.agreement_url} target="_blank" rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:bg-slate-800 dark:text-slate-400 transition">
+                    <span className="material-symbols-outlined text-[16px]">open_in_new</span>
+                  </a>
+                </div>
+              ) : (<p className="mt-3 text-[11px] text-slate-400 dark:text-slate-500">No agreement document uploaded</p>)}
             </article>
           </div>
         )}
@@ -674,6 +854,62 @@ export default function AdminCustomers() {
             </div>
           </section>
         </>
+      )}
+
+      {/* Document Lightbox Modal */}
+      {lightbox && (
+        <div className="fixed inset-0 z-[999] flex items-center justify-center" onClick={closeLightbox}>
+          {/* Backdrop */}
+          <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" />
+          {/* Modal */}
+          <div className="relative z-10 flex flex-col items-center max-w-5xl w-full mx-4" onClick={(e) => e.stopPropagation()}>
+            {/* Header bar */}
+            <div className="flex items-center justify-between w-full mb-3 px-1">
+              <div className="flex items-center gap-2">
+                <span className="material-symbols-outlined text-white text-[20px]">{lightbox.isPdf ? 'picture_as_pdf' : 'image'}</span>
+                <span className="text-white font-bold text-sm">{lightbox.label}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <a href={lightbox.url} download target="_blank" rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 px-3 py-1.5 text-xs font-semibold text-white transition">
+                  <span className="material-symbols-outlined text-[15px]">download</span>
+                  Download
+                </a>
+                <a href={lightbox.url} target="_blank" rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 px-3 py-1.5 text-xs font-semibold text-white transition">
+                  <span className="material-symbols-outlined text-[15px]">open_in_new</span>
+                  Open
+                </a>
+                <button onClick={closeLightbox}
+                  className="inline-flex items-center justify-center rounded-full bg-white/10 hover:bg-white/30 border border-white/20 h-8 w-8 text-white transition">
+                  <span className="material-symbols-outlined text-[18px]">close</span>
+                </button>
+              </div>
+            </div>
+            {/* Content */}
+            <div className="w-full rounded-2xl overflow-hidden bg-[#111] border border-white/10 shadow-2xl" style={{ maxHeight: '80vh' }}>
+              {lightbox.isPdf ? (
+                <iframe
+                  src={lightbox.url}
+                  className="w-full"
+                  style={{ height: '80vh', border: 'none' }}
+                  title={lightbox.label}
+                />
+              ) : (
+                <div className="flex items-center justify-center p-4 bg-[#111]" style={{ minHeight: '50vh', maxHeight: '80vh' }}>
+                  <img
+                    src={lightbox.url}
+                    alt={lightbox.label}
+                    className="max-w-full max-h-full rounded-xl object-contain"
+                    style={{ maxHeight: '75vh' }}
+                  />
+                </div>
+              )}
+            </div>
+            {/* Footer hint */}
+            <p className="mt-3 text-white/40 text-xs">Click outside or press the ✕ button to close</p>
+          </div>
+        </div>
       )}
 
       {showAddModal && (

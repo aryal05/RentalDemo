@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import supabase from '@/lib/supabase';
 import { sendTripStartedEmail, sendAfterTripEmail } from '@/services/email.service';
 
+export const dynamic = 'force-dynamic';
+
 // This endpoint should be called by a cron job daily (e.g., Vercel Cron, GitHub Actions)
 // It automatically sends trip-started and trip-completed emails based on booking dates
 // Recommended schedule: Run daily at 8 AM Nepal time

@@ -107,6 +107,8 @@ export async function createBooking(payload: any) {
             full_name: payload.customer_name,
             email: payload.customer_email || null,
             phone: payload.customer_phone || null,
+            license_number: payload.license_number || null,
+            citizenship_number: payload.citizenship_number || null,
             verification_status: 'guest',
             role: 'customer'
           })
