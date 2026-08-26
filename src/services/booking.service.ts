@@ -211,7 +211,11 @@ export async function createBooking(payload: any) {
         .single();
       
       if (vehicle) {
-        await sendBookingConfirmationEmail({ ...data, customer_name: payload.customer_name }, vehicle);
+        await fetch(`${process.env.NEXT_PUBLIC_SITE_URL || (typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000')}/api/send-email`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ type: 'booking_confirmation', booking: { ...data, customer_name: payload.customer_name }, vehicle }),
+        });
       }
     } catch (emailError) {
       console.error('Failed to send booking confirmation email:', emailError);

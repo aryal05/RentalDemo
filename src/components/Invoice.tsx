@@ -506,6 +506,7 @@ export default function Invoice({ booking: initialBooking, onSave }: InvoiceProp
 
   // Auto-generate remarks based on payment
   const getAutoRemarks = () => {
+    if (booking.payment?.remarks?.startsWith('Cancelled on ')) return booking.payment.remarks;
     if (paidAmount >= grandTotal && grandTotal > 0) return 'Paid in full. Thank you!';
     if (paidAmount > 0) return `Partial paid. Remaining: NPR ${remaining.toLocaleString('en-IN')}`;
     return 'Payment pending';
@@ -526,7 +527,7 @@ export default function Invoice({ booking: initialBooking, onSave }: InvoiceProp
         }
       }));
     }
-  }, [subtotal, discount, paidAmount, grandTotal, remaining]);
+  }, [subtotal, discount, paidAmount, grandTotal, remaining, booking.payment?.remarks]);
 
   return (
     <EditModeContext.Provider value={editMode}>

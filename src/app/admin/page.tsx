@@ -82,10 +82,10 @@ export default function Overview() {
         // This ensures dashboard updates when you edit booking amounts/discounts
         const { data: allBookings } = await supabase
           .from('bookings')
-          .select('paid_amount')
-          .in('status', ['confirmed', 'completed', 'active']);
+          .select('paid_amount, total_amount')
+          .in('status', ['confirmed', 'completed', 'active', 'cancelled']);
         
-        const revenue = (allBookings || []).reduce((sum: number, b: any) => sum + Number(b.paid_amount || 0), 0);
+        const revenue = (allBookings || []).reduce((sum: number, b: any) => sum + Math.min(Number(b.paid_amount || 0), Number(b.total_amount || 0)), 0);
 
         const { data: recentBookings } = await supabase.from('bookings').select('id, status, created_at, vehicles(name), customer_name').order('created_at', { ascending: false }).limit(5);
         const acts = (recentBookings || []).map((b: any) => ({
@@ -120,12 +120,12 @@ export default function Overview() {
           const next = new Date(day); next.setDate(next.getDate() + 1);
           const { data: dayBookings } = await supabase
             .from('bookings')
-            .select('paid_amount')
-            .or('status.eq.confirmed,status.eq.completed,status.eq.active')
+            .select('paid_amount, total_amount')
+            .or('status.eq.confirmed,status.eq.completed,status.eq.active,status.eq.cancelled')
             .gt('paid_amount', 0)
             .gte('created_at', day)
             .lt('created_at', next.toISOString().split('T')[0]);
-          return (dayBookings || []).reduce((s: number, b: any) => s + Number(b.paid_amount || 0), 0);
+          return (dayBookings || []).reduce((s: number, b: any) => s + Math.min(Number(b.paid_amount || 0), Number(b.total_amount || 0)), 0);
         }));
         setRevenueByDay({ labels: dayLabels, data: revArr });
 

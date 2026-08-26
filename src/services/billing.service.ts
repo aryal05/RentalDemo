@@ -309,9 +309,9 @@ export async function getFinancialDashboard() {
     { data: cashPayments },
     { data: outstandingInvs },
   ] = await Promise.all([
-    safe(supabase.from('invoices').select('amount_paid').gte('invoice_date', today)),
-    safe(supabase.from('invoices').select('amount_paid').gte('invoice_date', monthStart)),
-    safe(supabase.from('invoices').select('amount_paid').gte('invoice_date', yearStart)),
+    safe(supabase.from('invoices').select('amount_paid, grand_total').gte('invoice_date', today)),
+    safe(supabase.from('invoices').select('amount_paid, grand_total').gte('invoice_date', monthStart)),
+    safe(supabase.from('invoices').select('amount_paid, grand_total').gte('invoice_date', yearStart)),
     safe(supabase.from('expenses').select('amount').gte('expense_date', yearStart)),
     safe(supabase.from('invoices').select('id', { count: 'exact', head: true })),
     safe(supabase.from('invoices').select('id', { count: 'exact', head: true }).eq('status', 'paid')),
@@ -322,9 +322,10 @@ export async function getFinancialDashboard() {
     safe(supabase.from('invoices').select('outstanding_balance').gt('outstanding_balance', 0)),
   ]);
 
-  const todayRevenue = (todayInvoices || []).reduce((s: number, i: any) => s + Number(i.amount_paid || 0), 0);
-  const monthlyRevenue = (monthInvoices || []).reduce((s: number, i: any) => s + Number(i.amount_paid || 0), 0);
-  const yearlyRevenue = (yearInvoices || []).reduce((s: number, i: any) => s + Number(i.amount_paid || 0), 0);
+  const recognized = (invoice: any) => Math.min(Number(invoice.amount_paid || 0), Number(invoice.grand_total || 0));
+  const todayRevenue = (todayInvoices || []).reduce((s: number, i: any) => s + recognized(i), 0);
+  const monthlyRevenue = (monthInvoices || []).reduce((s: number, i: any) => s + recognized(i), 0);
+  const yearlyRevenue = (yearInvoices || []).reduce((s: number, i: any) => s + recognized(i), 0);
   const totalExpenseAmt = (allExpenses || []).reduce((s: number, e: any) => s + Number(e.amount || 0), 0);
   const netProfit = yearlyRevenue - totalExpenseAmt;
   const totalOutstanding = (outstandingInvs || []).reduce((s: number, i: any) => s + Number(i.outstanding_balance || 0), 0);
@@ -353,11 +354,11 @@ export async function getRevenueChartData(months = 12) {
     const label = d.toLocaleString('default', { month: 'short', year: '2-digit' });
     
     const [{ data: incomeData }, { data: expenseData }] = await Promise.all([
-      safe(supabase.from('invoices').select('amount_paid').gte('invoice_date', start).lte('invoice_date', end)),
+      safe(supabase.from('invoices').select('amount_paid, grand_total').gte('invoice_date', start).lte('invoice_date', end)),
       safe(supabase.from('expenses').select('amount').gte('expense_date', start).lte('expense_date', end)),
     ]);
 
-    const income = (incomeData || []).reduce((s: number, i: any) => s + Number(i.amount_paid || 0), 0);
+    const income = (incomeData || []).reduce((s: number, i: any) => s + Math.min(Number(i.amount_paid || 0), Number(i.grand_total || 0)), 0);
     const expense = (expenseData || []).reduce((s: number, e: any) => s + Number(e.amount || 0), 0);
     data.push({ label, income, expense, profit: income - expense });
   }

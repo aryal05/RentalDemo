@@ -170,7 +170,7 @@ export default function BillPage() {
 
   const total = Number(booking?.total_amount || 0);
   const paid = Number(booking?.paid_amount || 0);
-  const remaining = total - paid;
+  const remaining = Math.max(0, total - paid);
   const paymentStatus = getPaymentStatus();
 
   return (
@@ -193,6 +193,15 @@ export default function BillPage() {
             </div>
           </div>
         </div>
+
+        {booking?.status === 'cancelled' && booking?.cancellation_date && (
+          <div className="mb-4 rounded-2xl border border-red-200 bg-red-50 p-5 text-red-800">
+            <p className="text-xs font-bold uppercase tracking-wider">Cancellation adjustment</p>
+            <p className="mt-1 font-semibold">Cancelled on {formatDateTime(booking.cancellation_date)} after {booking.used_days || 1} rental day(s).</p>
+            {booking.cancellation_reason && <p className="mt-1 text-sm">Remark: {booking.cancellation_reason}</p>}
+            <p className="mt-2 text-sm">The total below is the final prorated bill.</p>
+          </div>
+        )}
 
         {/* Booking Status */}
         <div className="bg-white rounded-2xl shadow-lg p-6 mb-4">
@@ -324,6 +333,9 @@ export default function BillPage() {
                 <span className="text-green-600 font-semibold">Status</span>
                 <span className="font-bold text-green-600">✓ PAID IN FULL</span>
               </div>
+            )}
+            {Number(booking?.refund_due || 0) > 0 && (
+              <div className="flex justify-between border-t border-red-200 pt-2 text-sm"><span className="font-semibold text-red-600">Refund Due</span><span className="font-bold text-red-600">{formatRs(booking.refund_due)}</span></div>
             )}
           </div>
         </div>

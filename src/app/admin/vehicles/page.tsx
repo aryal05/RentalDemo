@@ -58,7 +58,7 @@ const Field = ({ label, value }: { label: string, value: string }) => (
   </article>
 );
 
-const EMPTY_FORM = { name: '', brand: '', type: '2x2', category: '', status: 'available', price_per_day: '', fuel_type: 'Petrol', transmission: 'Automatic', seats: 5, vehicle_number: '', location: '', is_active: false, is_top_rented: false, features: ['AC', 'Bluetooth', 'USB Charging'], what_is_included: ['Insurance Coverage', 'Roadside Assistance', 'GPS Navigation', 'Free Cancellation (24h)'] };
+const EMPTY_FORM = { name: '', brand: '', type: '2x2', category: '', status: 'available', price_per_day: '', fuel_type: 'Petrol', transmission: 'Automatic', seats: 5, vehicle_number: '', location: '', is_active: false, is_top_rented: false, features: ['AC', 'Bluetooth', 'USB Charging'], what_is_included: ['Insurance Coverage', 'Roadside Assistance', 'GPS Navigation', 'Free Cancellation (24h)'], owner_type: 'admin', vendor_id: '', vendor_share_percent: 0, vendor_name: '', vendor_email: '', vendor_phone: '' };
 
 const TYPE_OPTIONS = ['2x2', '4x4'];
 
@@ -81,6 +81,15 @@ export default function AdminVehicles() {
   const [primaryImageIndex, setPrimaryImageIndex] = useState(0);
   const [uploadingImage, setUploadingImage] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const documentInputRef = useRef<HTMLInputElement>(null);
+  const [vendors, setVendors] = useState<any[]>([]);
+  const [vehicleDocuments, setVehicleDocuments] = useState<any[]>([]);
+  const [pendingDocuments, setPendingDocuments] = useState<Array<{ file: File, type: string }>>([]);
+  const [documentType, setDocumentType] = useState('bluebook');
+  const [ownerFilter, setOwnerFilter] = useState<'all' | 'admin' | 'vendor'>('all');
+  const [approvedVendorSources, setApprovedVendorSources] = useState<any[]>([]);
+  const [documentsLoading, setDocumentsLoading] = useState(false);
+  const vendorPrefillHandled = useRef(false);
   const perPage = 8;
 
   const createPreviewUrl = (file: File) => URL.createObjectURL(file);
@@ -92,15 +101,70 @@ export default function AdminVehicles() {
     setLoading(false);
   };
   useEffect(() => { fetchVehicles(); }, []);
+  useEffect(() => { supabase.from('vendors').select('*').eq('status', 'active').order('name').then(({ data }) => setVendors(data || [])); }, []);
+  useEffect(() => { supabase.from('vendor_enquiries').select('*').eq('status', 'approved').order('created_at', { ascending: false }).then(({ data }) => setApprovedVendorSources(data || [])); }, []);
+
+  useEffect(() => {
+    const vendorId = searchParams?.get('vendor');
+    if (!vendorId || vendorPrefillHandled.current) return;
+    vendorPrefillHandled.current = true;
+    setEditVehicle(null); setVehicleImages([]); setVehicleDocuments([]); setPendingImages([]); setPendingDocuments([]);
+    setForm({ ...EMPTY_FORM, owner_type: 'vendor', vendor_id: vendorId });
+    setOwnerFilter('vendor'); setShowForm(true);
+  }, [searchParams]);
+
+  const fetchVehicleDocuments = async (vehicleId: string) => {
+    setDocumentsLoading(true);
+    const { data, error } = await supabase.from('vehicle_documents').select('*').eq('vehicle_id', vehicleId).order('created_at');
+    if (error) toast.error('Could not load vehicle documents: ' + error.message);
+    setVehicleDocuments(data || []);
+    setDocumentsLoading(false);
+  };
+
+  const openVehicleDetail = async (vehicle: any) => {
+    setVehicleDocuments([]);
+    setDetailVehicle(vehicle);
+    await fetchVehicleDocuments(vehicle.id);
+  };
+
+  const handleDocumentSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    const accepted = files.filter((f) => ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'].includes(f.type) && f.size <= 10 * 1024 * 1024);
+    if (accepted.length !== files.length) toast.warning('Documents must be PDF, JPG, PNG, or WebP and no larger than 10 MB.');
+    setPendingDocuments((prev) => [...prev, ...accepted.map((file) => ({ file, type: documentType }))]);
+    e.target.value = '';
+  };
+
+  const uploadPendingDocuments = async (vehicleId: string) => {
+    for (const item of pendingDocuments) {
+      const ext = item.file.name.split('.').pop() || 'bin';
+      const storagePath = `${vehicleId}/${item.type}-${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+      const { error: uploadError } = await supabase.storage.from('vehicle-documents').upload(storagePath, item.file, { contentType: item.file.type, upsert: false });
+      if (uploadError) throw uploadError;
+      const { data: publicUrl } = supabase.storage.from('vehicle-documents').getPublicUrl(storagePath);
+      const { error: rowError } = await supabase.from('vehicle_documents').insert({ vehicle_id: vehicleId, document_type: item.type, document_name: item.file.name, file_url: publicUrl.publicUrl, storage_path: storagePath, mime_type: item.file.type });
+      if (rowError) throw rowError;
+    }
+    setPendingDocuments([]);
+    await fetchVehicleDocuments(vehicleId);
+  };
+
+  const deleteVehicleDocument = async (doc: any) => {
+    if (!confirm(`Delete ${doc.document_name}?`)) return;
+    if (doc.storage_path) await supabase.storage.from('vehicle-documents').remove([doc.storage_path]);
+    const { error } = await supabase.from('vehicle_documents').delete().eq('id', doc.id);
+    if (error) return toast.error(error.message);
+    if (editVehicle?.id) await fetchVehicleDocuments(editVehicle.id);
+  };
 
   // Auto-open vehicle detail when ?detail=id is present (from global search)
   useEffect(() => {
     const detailId = searchParams?.get('detail');
     if (detailId && vehicles.length > 0) {
       const found = vehicles.find((v: any) => v.id === detailId);
-      if (found) setDetailVehicle(found);
+      if (found && detailVehicle?.id !== found.id) openVehicleDetail(found);
     }
-  }, [searchParams, vehicles]);
+  }, [searchParams, vehicles, detailVehicle?.id]);
 
   const fetchVehicleImages = async (vehicleId: string) => {
     const { data } = await supabase.from('vehicle_images').select('*').eq('vehicle_id', vehicleId).order('sort_order');
@@ -287,8 +351,24 @@ export default function AdminVehicles() {
         is_active: form.is_active,
         is_top_rented: form.is_top_rented,
         features: form.features,
-        what_is_included: form.what_is_included
+        what_is_included: form.what_is_included,
+        owner_type: form.owner_type,
+        vendor_share_percent: form.owner_type === 'vendor' ? Number(form.vendor_share_percent || 0) : 0,
       };
+
+      if (form.owner_type === 'vendor') {
+        let vendorId = form.vendor_id;
+        if (!vendorId && form.vendor_name.trim()) {
+          const { data: createdVendor, error: vendorError } = await supabase.from('vendors').insert({ name: form.vendor_name.trim(), email: form.vendor_email.trim() || null, phone: form.vendor_phone.trim() || null }).select().single();
+          if (vendorError) throw vendorError;
+          vendorId = createdVendor.id;
+          setVendors((prev) => [...prev, createdVendor]);
+        }
+        if (!vendorId) throw new Error('Select or create a vendor for a vendor-owned vehicle.');
+        vehicleData.vendor_id = vendorId;
+      } else {
+        vehicleData.vendor_id = null;
+      }
 
       let vehicleId: string;
       if (editVehicle?.id) {
@@ -308,10 +388,13 @@ export default function AdminVehicles() {
         await uploadPendingImages(vehicleId);
       }
 
+      await uploadPendingDocuments(vehicleId);
+
       setShowForm(false);
       setEditVehicle(null);
       setForm(EMPTY_FORM);
       setPendingImages([]);
+      setPendingDocuments([]);
       await fetchVehicles();
       toast.success('Vehicle saved successfully!');
     } catch (err: any) {
@@ -322,6 +405,7 @@ export default function AdminVehicles() {
   };
 
   const handleEdit = (v: any) => {
+    setDetailVehicle(null);
     setEditVehicle(v);
     setForm({
       name: v.name || '',
@@ -338,9 +422,11 @@ export default function AdminVehicles() {
       is_active: v.is_active === true,
       is_top_rented: v.is_top_rented || false,
       features: v.features || ['AC', 'Bluetooth', 'USB Charging'],
-      what_is_included: v.what_is_included || ['Insurance Coverage', 'Roadside Assistance', 'GPS Navigation', 'Free Cancellation (24h)']
+      what_is_included: v.what_is_included || ['Insurance Coverage', 'Roadside Assistance', 'GPS Navigation', 'Free Cancellation (24h)'],
+      owner_type: v.owner_type || 'admin', vendor_id: v.vendor_id || '', vendor_share_percent: Number(v.vendor_share_percent || 0), vendor_name: '', vendor_email: '', vendor_phone: ''
     });
     fetchVehicleImages(v.id);
+    fetchVehicleDocuments(v.id);
     setShowForm(true);
   };
 
@@ -374,8 +460,29 @@ export default function AdminVehicles() {
 
   const filtered = vehicles.filter((v: any) => {
     const q = search.toLowerCase();
-    return !q || [v.name, v.brand, v.category, v.vehicle_number].some((f) => String(f || '').toLowerCase().includes(q));
+    const matchesOwner = ownerFilter === 'all' || (v.owner_type || 'admin') === ownerFilter;
+    return matchesOwner && (!q || [v.name, v.brand, v.category, v.vehicle_number].some((f) => String(f || '').toLowerCase().includes(q)));
   });
+
+  // Count approved submitted fleet immediately, then replace that estimate with
+  // the registered vehicle count when it is higher. This avoids showing zero
+  // before the admin has entered every submitted car as a rentable vehicle.
+  const vendorCarCount = (() => {
+    const registeredVendorCars = vehicles.filter((vehicle) => (vehicle.owner_type || 'admin') === 'vendor');
+    const countedVehicleIds = new Set<string>();
+    let count = 0;
+    approvedVendorSources.forEach((source) => {
+      const linkedVendor = vendors.find((vendor) => vendor.id === source.vendor_id)
+        || vendors.find((vendor) => String(vendor.email || '').toLowerCase() === String(source.email || '').toLowerCase())
+        || vendors.find((vendor) => String(vendor.name || '').toLowerCase() === String(source.business_name || '').toLowerCase());
+      const registeredForVendor = registeredVendorCars.filter((vehicle) => vehicle.vendor_id === linkedVendor?.id);
+      registeredForVendor.forEach((vehicle) => countedVehicleIds.add(vehicle.id));
+      count += Math.max(Number(source.fleet_count || 0), registeredForVendor.length);
+    });
+    count += registeredVendorCars.filter((vehicle) => !countedVehicleIds.has(vehicle.id)).length;
+    return count;
+  })();
+  const allVehicleCount = vehicles.filter((vehicle) => (vehicle.owner_type || 'admin') === 'admin').length + vendorCarCount;
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / perPage));
   const paged = filtered.slice((page - 1) * perPage, page * perPage);
@@ -405,6 +512,8 @@ export default function AdminVehicles() {
   if (detailVehicle) {
     const v = detailVehicle;
     const imgs = getVehicleImages(v);
+    const ownerVendor = vendors.find((vendor) => vendor.id === v.vendor_id);
+    const ownerEnquiry = approvedVendorSources.find((source) => source.vendor_id === v.vendor_id);
     return (
       <div className="space-y-4">
         {/* Header */}
@@ -473,6 +582,13 @@ export default function AdminVehicles() {
               <h4 className="mb-2 text-sm font-extrabold">Features</h4>
               <p className="text-sm text-slate-600 dark:text-slate-300">{Array.isArray(v.features) && v.features.length ? v.features.join(', ') : 'No features listed.'}</p>
             </article>
+            <article className={`${panel} p-4 sm:p-5`}>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><div><h4 className="text-sm font-extrabold">Vehicle Documents</h4><p className="mt-1 text-xs text-slate-500">Bluebook, insurance, and other uploaded records</p></div><button onClick={() => handleEdit(v)} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold hover:bg-slate-50 dark:border-white/10 dark:hover:bg-white/5"><span className="material-symbols-outlined text-[15px]">edit_document</span>Manage Documents</button></div>
+              {documentsLoading ? <div className="flex items-center justify-center py-7"><div className="h-6 w-6 animate-spin rounded-full border-2 border-[#1f7668] border-t-transparent"/></div> : vehicleDocuments.length === 0 ? <p className="rounded-xl border-2 border-dashed border-slate-200 py-7 text-center text-xs text-slate-400 dark:border-white/10">No documents uploaded for this vehicle.</p> : <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{vehicleDocuments.map((doc) => {
+                const isPdf = doc.mime_type === 'application/pdf' || String(doc.file_url).toLowerCase().includes('.pdf');
+                return <a key={doc.id} href={doc.file_url} target="_blank" rel="noopener noreferrer" className="group flex items-center gap-3 rounded-xl border border-slate-200 p-3 transition hover:border-[#1f7668] hover:bg-emerald-50/40 dark:border-white/10 dark:hover:bg-emerald-500/5"><div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${isPdf ? 'bg-rose-100 text-rose-600 dark:bg-rose-500/20' : 'bg-blue-100 text-blue-600 dark:bg-blue-500/20'}`}><span className="material-symbols-outlined">{isPdf ? 'picture_as_pdf' : 'image'}</span></div><div className="min-w-0 flex-1"><div className="flex items-center gap-2"><span className="rounded bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider dark:bg-white/10">{doc.document_type}</span>{doc.expires_on && <span className="text-[9px] text-slate-500">Expires {fmtDt(doc.expires_on)}</span>}</div><p className="mt-1 truncate text-xs font-semibold text-slate-800 group-hover:text-[#1f7668] dark:text-slate-100">{doc.document_name}</p><p className="mt-0.5 text-[10px] text-slate-400">Click to view {isPdf ? 'PDF' : 'image'} <span className="material-symbols-outlined align-middle text-[11px]">open_in_new</span></p></div></a>;
+              })}</div>}
+            </article>
           </div>
           {/* Sidebar */}
           <aside className="space-y-4">
@@ -483,8 +599,16 @@ export default function AdminVehicles() {
                 <Field label="Available" value={v.available !== false ? 'Yes' : 'No'} />
                 <Field label="Active" value={v.is_active !== false ? 'Yes' : 'No'} />
                 <Field label="Location" value={v.location} />
+                <Field label="Owner Type" value={(v.owner_type || 'admin') === 'vendor' ? 'Vendor-owned' : 'Admin / Self-owned'} />
               </div>
             </article>
+            {(v.owner_type || 'admin') === 'vendor' && (
+              <article className={`${panel} p-4 sm:p-5`}>
+                <h4 className="mb-3 text-sm font-extrabold">Vendor Owner</h4>
+                <div className="space-y-2"><Field label="Vendor" value={ownerVendor?.name || 'Vendor record'} /><Field label="Contact Person" value={ownerVendor?.contact_person || '-'} /><Field label="Phone" value={ownerVendor?.phone || '-'} /><Field label="Email" value={ownerVendor?.email || '-'} /><Field label="Vendor Share" value={`${Number(v.vendor_share_percent || 0)}%`} /></div>
+                {ownerEnquiry && <a href={`/admin/vendor-enquiries?detail=${ownerEnquiry.id}`} className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#1f7668] hover:underline">Open vendor fleet &amp; booking history <span className="material-symbols-outlined text-[14px]">arrow_forward</span></a>}
+              </article>
+            )}
             <article className={`${panel} p-4 sm:p-5`}>
               <h4 className="mb-3 text-sm font-extrabold">Timeline</h4>
               <div className="space-y-2">
@@ -559,6 +683,17 @@ export default function AdminVehicles() {
               <label className="block space-y-1"><span className="text-xs font-semibold">Vehicle Number (Plate)</span><input value={form.vehicle_number} onChange={(e) => setForm({ ...form, vehicle_number: e.target.value })} className={inp} placeholder="e.g., BA 1 PA 1234" /></label>
               <label className="block space-y-1"><span className="text-xs font-semibold">Current Location</span><input value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} className={inp} placeholder="e.g., Banasthali, Kathmandu" /></label>
             </div>
+            <div className={`${panel} p-4`}>
+              <h4 className="mb-3 text-sm font-extrabold">Ownership &amp; Vendor Payment</h4>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="block space-y-1"><span className="text-xs font-semibold">Vehicle Owner</span><select value={form.owner_type} onChange={(e) => setForm({ ...form, owner_type: e.target.value, vendor_id: e.target.value === 'admin' ? '' : form.vendor_id })} className={inp}><option value="admin">Admin / Self-owned</option><option value="vendor">Vendor-owned</option></select></label>
+                {form.owner_type === 'vendor' && <label className="block space-y-1"><span className="text-xs font-semibold">Vendor Share (%)</span><input type="number" min="0" max="100" step="0.01" value={form.vendor_share_percent} onChange={(e) => setForm({ ...form, vendor_share_percent: Number(e.target.value) })} className={inp} required /></label>}
+              </div>
+              {form.owner_type === 'vendor' && <div className="mt-3 space-y-3">
+                <label className="block space-y-1"><span className="text-xs font-semibold">Existing Vendor</span><select value={form.vendor_id} onChange={(e) => setForm({ ...form, vendor_id: e.target.value })} className={inp}><option value="">Create a new vendor below</option>{vendors.map((vendor) => <option key={vendor.id} value={vendor.id}>{vendor.name}{vendor.phone ? ` - ${vendor.phone}` : ''}</option>)}</select></label>
+                {!form.vendor_id && <div className="grid grid-cols-1 gap-2 sm:grid-cols-3"><input value={form.vendor_name} onChange={(e) => setForm({ ...form, vendor_name: e.target.value })} className={inp} placeholder="Vendor name" required /><input type="email" value={form.vendor_email} onChange={(e) => setForm({ ...form, vendor_email: e.target.value })} className={inp} placeholder="Vendor email" /><input value={form.vendor_phone} onChange={(e) => setForm({ ...form, vendor_phone: e.target.value })} className={inp} placeholder="Vendor phone" /></div>}
+              </div>}
+            </div>
             <div className="flex flex-wrap items-center gap-4">
               <label className="flex items-center gap-2"><input type="checkbox" className="h-4 w-4" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} /><span className="text-xs font-semibold">Is Active (vehicle available for rent)</span></label>
               <label className="flex items-center gap-2"><input type="checkbox" className="h-4 w-4 accent-[#1f7668]" checked={form.is_top_rented} onChange={(e) => setForm({ ...form, is_top_rented: e.target.checked })} /><span className="text-xs font-semibold">⭐ Top Rented (show on homepage)</span></label>
@@ -599,6 +734,16 @@ export default function AdminVehicles() {
               <div className="flex gap-2">
                 <input type="text" value={newIncludedItem} onChange={(e) => setNewIncludedItem(e.target.value)} placeholder="Add included item..." className={`${inp} flex-1`} />
                 <button type="button" onClick={addIncludedItem} className="rounded-lg bg-[#1f7668] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#185f54]">Add</button>
+              </div>
+            </div>
+
+            <div className={`${panel} p-4`}>
+              <div className="flex flex-wrap items-center justify-between gap-2"><div><h4 className="text-sm font-extrabold">Vehicle Documents</h4><p className="text-xs text-slate-500">Bluebook and insurance - PDF or image, max 10 MB</p></div><div className="flex gap-2"><select value={documentType} onChange={(e) => setDocumentType(e.target.value)} className={inp + ' w-auto'}><option value="bluebook">Bluebook</option><option value="insurance">Insurance</option><option value="other">Other</option></select><button type="button" onClick={() => documentInputRef.current?.click()} className="rounded-lg bg-[#1f7668] px-3 py-2 text-xs font-semibold text-white">+ Add document</button></div></div>
+              <input ref={documentInputRef} type="file" multiple accept="application/pdf,image/jpeg,image/png,image/webp" className="hidden" onChange={handleDocumentSelect} />
+              <div className="mt-3 space-y-2">
+                {vehicleDocuments.map((doc) => <div key={doc.id} className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2 text-xs dark:border-white/10"><div><span className="mr-2 rounded bg-slate-100 px-2 py-1 font-bold uppercase dark:bg-white/10">{doc.document_type}</span><a href={doc.file_url} target="_blank" rel="noreferrer" className="font-semibold text-[#1f7668] hover:underline">{doc.document_name}</a></div><button type="button" onClick={() => deleteVehicleDocument(doc)} className="text-rose-600">Delete</button></div>)}
+                {pendingDocuments.map((doc, index) => <div key={`${doc.file.name}-${index}`} className="flex items-center justify-between rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs dark:border-amber-500/30 dark:bg-amber-500/10"><div><span className="mr-2 font-bold uppercase">{doc.type}</span>{doc.file.name} <span className="text-slate-400">(pending)</span></div><button type="button" onClick={() => setPendingDocuments((prev) => prev.filter((_, i) => i !== index))} className="text-rose-600">Remove</button></div>)}
+                {vehicleDocuments.length === 0 && pendingDocuments.length === 0 && <p className="rounded-lg border-2 border-dashed border-slate-200 p-4 text-center text-xs text-slate-400 dark:border-white/10">No vehicle documents added yet.</p>}
               </div>
             </div>
 
@@ -698,14 +843,26 @@ export default function AdminVehicles() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button onClick={fetchVehicles} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold transition hover:bg-slate-100 dark:border-white/10 dark:hover:bg-white/10">Refresh</button>
-          <button onClick={() => { setEditVehicle(null); setForm(EMPTY_FORM); setPendingImages([]); setVehicleImages([]); setPrimaryImageIndex(-1); setShowForm(true); }} className="rounded-xl bg-[#1f7668] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#185f54]">+ Add Vehicle</button>
+          <button onClick={() => { setEditVehicle(null); setForm(EMPTY_FORM); setPendingImages([]); setVehicleImages([]); setVehicleDocuments([]); setPendingDocuments([]); setPrimaryImageIndex(-1); setShowForm(true); }} className="rounded-xl bg-[#1f7668] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#185f54]">+ Add Vehicle</button>
         </div>
       </header>
 
       <div className={`${panel} p-4`}>
+        <div className="mb-3 flex flex-wrap gap-2">{(['all','admin','vendor'] as const).map((owner) => <button key={owner} onClick={() => { setOwnerFilter(owner); setPage(1); }} className={`rounded-full px-3 py-1.5 text-xs font-semibold ${ownerFilter === owner ? 'bg-[#1f7668] text-white' : 'border border-slate-200 dark:border-white/10'}`}>{owner === 'all' ? 'All vehicles' : owner === 'admin' ? 'Admin self cars' : 'Vendor cars'} ({owner === 'all' ? allVehicleCount : owner === 'vendor' ? vendorCarCount : vehicles.filter((v) => (v.owner_type || 'admin') === owner).length})</button>)}</div>
         <input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Filter vehicles by name, brand, status…"
           className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none transition focus:border-[#1f7668] focus:ring-2 focus:ring-[#1f7668]/20 dark:border-white/10 dark:bg-white/5 dark:text-slate-100" />
       </div>
+
+      {ownerFilter === 'vendor' && (
+        <section className={`${panel} p-4 sm:p-5`}>
+          <div className="mb-4"><h3 className="text-base font-extrabold">Approved Vendor Fleet Sources</h3><p className="mt-1 text-xs text-slate-500">Approved vendors and the fleet information they submitted. Register each actual rentable car with its plate, documents, rate, and images.</p></div>
+          {approvedVendorSources.length === 0 ? <p className="rounded-xl border-2 border-dashed border-slate-200 py-7 text-center text-xs text-slate-400 dark:border-white/10">No approved vendors yet.</p> : <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">{approvedVendorSources.map((source) => {
+            const linkedVendor = vendors.find((vendor) => vendor.id === source.vendor_id) || vendors.find((vendor) => String(vendor.email || '').toLowerCase() === String(source.email || '').toLowerCase()) || vendors.find((vendor) => String(vendor.name || '').toLowerCase() === String(source.business_name || '').toLowerCase());
+            const registeredCount = vehicles.filter((vehicle) => vehicle.vendor_id === linkedVendor?.id).length;
+            return <article key={source.id} className="rounded-xl border border-slate-200 p-4 dark:border-white/10"><div className="flex gap-3">{source.car_images?.[0] ? <img src={source.car_images[0]} alt={source.business_name} className="h-20 w-24 rounded-xl object-cover"/> : <div className="flex h-20 w-24 items-center justify-center rounded-xl bg-indigo-50 dark:bg-indigo-500/10"><span className="material-symbols-outlined text-indigo-400">garage</span></div>}<div className="min-w-0 flex-1"><div className="flex items-start justify-between gap-2"><div><h4 className="font-extrabold">{source.business_name}</h4><p className="text-xs text-slate-500">{source.full_name} · {source.city}</p></div><span className="rounded-full bg-indigo-100 px-2 py-1 text-[10px] font-bold text-indigo-700">Approved</span></div><div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs"><span>Submitted fleet: <strong>{source.fleet_count}</strong></span><span>Registered: <strong>{registeredCount}</strong></span><span>{fmtNpr(source.price_min)}–{fmtNpr(source.price_max)}/day</span></div></div></div><div className="mt-3 flex flex-wrap justify-end gap-2"><a href={`/admin/vendor-enquiries?detail=${source.id}`} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold hover:bg-slate-50 dark:border-white/10 dark:hover:bg-white/5">View / Edit Vendor</a>{linkedVendor?.id && <a href={`/admin/vehicles?vendor=${linkedVendor.id}&sourceEnquiry=${source.id}`} className="rounded-lg bg-[#1f7668] px-3 py-1.5 text-xs font-semibold text-white">+ Register Vendor Car</a>}</div></article>;
+          })}</div>}
+        </section>
+      )}
 
       <section className={`${panel} p-4 sm:p-5`}>
         <h3 className="mb-3 text-base font-extrabold">Vehicle Inventory</h3>
@@ -714,7 +871,7 @@ export default function AdminVehicles() {
             <table className="min-w-full text-sm">
               <thead>
                 <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-[0.16em] text-slate-500 dark:border-white/10 dark:text-slate-400">
-                  <th className="pb-2 pr-3">Vehicle</th><th className="pb-2 pr-3">Number</th><th className="pb-2 pr-3">Category</th><th className="pb-2 pr-3">Specs</th><th className="pb-2 pr-3">Status</th><th className="pb-2 pr-3">Price/Day</th><th className="pb-2 pr-3 text-right">Actions</th>
+                  <th className="pb-2 pr-3">Vehicle</th><th className="pb-2 pr-3">Number</th><th className="pb-2 pr-3">Category</th><th className="pb-2 pr-3">Owner</th><th className="pb-2 pr-3">Specs</th><th className="pb-2 pr-3">Status</th><th className="pb-2 pr-3">Price/Day</th><th className="pb-2 pr-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -724,13 +881,14 @@ export default function AdminVehicles() {
                       <div className="flex items-center gap-3">
                         <VehicleImagePreview vehicle={v} />
                         <div>
-                          <button onClick={() => setDetailVehicle(v)} className="font-bold text-slate-900 hover:text-[#1f7668] hover:underline dark:text-white dark:hover:text-emerald-300">{v.name}</button>
+                          <button onClick={() => openVehicleDetail(v)} className="font-bold text-slate-900 hover:text-[#1f7668] hover:underline dark:text-white dark:hover:text-emerald-300">{v.name}</button>
                           <p className="text-xs text-slate-500 dark:text-slate-400">{v.brand}</p>
                         </div>
                       </div>
                     </td>
                     <td className="py-3 pr-3 text-xs font-mono text-slate-600 dark:text-slate-300">{v.vehicle_number || <span className="text-slate-400 italic">Not set</span>}</td>
                     <td className="py-3 pr-3 text-slate-600 dark:text-slate-300">{v.category}</td>
+                    <td className="py-3 pr-3"><span className={`rounded-full px-2 py-1 text-xs font-semibold ${(v.owner_type || 'admin') === 'vendor' ? 'bg-indigo-100 text-indigo-700' : 'bg-emerald-100 text-emerald-700'}`}>{(v.owner_type || 'admin') === 'vendor' ? 'Vendor' : 'Admin'}</span></td>
                     <td className="py-3 pr-3 text-xs text-slate-500 dark:text-slate-400">{v.fuel_type} · {v.transmission} · {v.seats} seats</td>
                     <td className="py-3 pr-3" onClick={(e) => e.stopPropagation()}>
                       <select
@@ -751,7 +909,7 @@ export default function AdminVehicles() {
                     </td>
                     <td className="py-3 pr-3 font-semibold">{fmtNpr(v.price_per_day)}</td>
                     <td className="py-3 pr-3 text-right whitespace-nowrap">
-                      <button onClick={() => setDetailVehicle(v)} className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-white/10 dark:text-slate-200" title="View">
+                      <button onClick={() => openVehicleDetail(v)} className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-white/10 dark:text-slate-200" title="View">
                         <span className="material-symbols-outlined text-[14px] align-middle">visibility</span>
                       </button>
                       <button onClick={() => handleEdit(v)} className="ml-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-white/10 dark:text-slate-200" title="Edit">

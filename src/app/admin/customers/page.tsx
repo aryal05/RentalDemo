@@ -240,17 +240,17 @@ export default function AdminCustomers() {
     const file = e.target.files?.[0];
     if (!file) return;
     e.target.value = '';
-    if (file.type !== 'application/pdf') { toast.error('Please upload a PDF file only'); return; }
+    const acceptedTypes = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
+    if (!acceptedTypes.includes(file.type)) { toast.error('Please upload a PDF, JPG, PNG, or WebP file'); return; }
     if (file.size > 10 * 1024 * 1024) { toast.error('File size must be less than 10MB'); return; }
     
     setUploadingDoc('agreement');
     try {
       const customerId = formData.id || `new-${Date.now()}`;
       const timestamp = Date.now().toString(36);
-      const fileName = `${customerId.substring(0, 8)}_agreement_${timestamp}.pdf`;
-      // Upload as Blob to preserve file properties
-      const blob = new Blob([file], { type: 'application/pdf' });
-      const { error } = await supabase.storage.from('customer-documents').upload(fileName, blob, { upsert: true });
+      const extension = file.name.split('.').pop()?.toLowerCase() || (file.type === 'application/pdf' ? 'pdf' : 'jpg');
+      const fileName = `${customerId.substring(0, 8)}_agreement_${timestamp}.${extension}`;
+      const { error } = await supabase.storage.from('customer-documents').upload(fileName, file, { contentType: file.type, upsert: true });
       if (error) { toast.error('Upload failed: ' + error.message); return; }
       const { data: urlData } = supabase.storage.from('customer-documents').getPublicUrl(fileName);
       const url = urlData?.publicUrl || null;
@@ -549,13 +549,13 @@ export default function AdminCustomers() {
         {/* Agreement Section */}
         <div className="rounded-2xl border border-blue-200 bg-blue-50/50 p-4 dark:border-blue-500/20 dark:bg-blue-500/5">
           <h4 className="text-sm font-bold text-blue-800 dark:text-blue-200 mb-3"><span className="material-symbols-outlined text-[16px] align-middle mr-1">description</span>Agreement Document</h4>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Upload signed agreement document (PDF only, max 10MB).</p>
+           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Upload signed agreement as PDF, JPG, PNG, or WebP (max 10MB).</p>
           <div className="mt-3">
             {formData.agreement_url ? (
               <div className="relative group inline-block">
                 <a href={formData.agreement_url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
-                  <span className="material-symbols-outlined text-[18px] text-red-500">picture_as_pdf</span>
-                  View Agreement PDF
+                   <span className="material-symbols-outlined text-[18px] text-red-500">{String(formData.agreement_url).toLowerCase().includes('.pdf') ? 'picture_as_pdf' : 'image'}</span>
+                   View Agreement
                 </a>
                 <button type="button" onClick={() => setFormData((p: any) => ({ ...p, agreement_url: '' }))} className="absolute -right-2 -top-2 rounded-full bg-rose-500 p-0.5 text-white opacity-0 transition group-hover:opacity-100">
                   <span className="material-symbols-outlined text-[14px]">close</span>
@@ -566,7 +566,7 @@ export default function AdminCustomers() {
                 <input
                   ref={agreementRef}
                   type="file"
-                  accept="application/pdf"
+                   accept="application/pdf,image/jpeg,image/png,image/webp"
                   onChange={handleAgreementUpload}
                   disabled={uploadingDoc === 'agreement'}
                   className="hidden"
@@ -577,7 +577,7 @@ export default function AdminCustomers() {
                   disabled={uploadingDoc === 'agreement'}
                   className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 disabled:opacity-50"
                 >
-                  {uploadingDoc === 'agreement' ? 'Uploading...' : 'Upload Agreement PDF'}
+                   {uploadingDoc === 'agreement' ? 'Uploading...' : 'Upload Agreement'}
                 </button>
               </div>
             )}
