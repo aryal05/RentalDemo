@@ -8,6 +8,7 @@ import Header from '@/components/layout/Header';
 import Footer from '@/components/layout/Footer';
 import CustomerReviews from '@/components/sections/CustomerReviews';
 import FindUs from '@/components/sections/FindUs';
+import FloodReliefPopup from '@/components/ui/FloodReliefPopup';
 
 function HomeContent() {
   const router = useRouter();
@@ -86,6 +87,7 @@ function HomeContent() {
 
   return (
     <div className="vrs-page min-h-screen bg-white font-poppins">
+      <FloodReliefPopup />
       <main id="app" className="vrs-theme-scope min-h-screen">
         <section className="home-hero-shell relative min-h-screen overflow-x-hidden bg-[#F2F3F1] lg:h-screen lg:overflow-hidden">
           <div className="pointer-events-none absolute bottom-[-200px] left-[-80px] z-[1] hidden select-none text-[580px] font-extrabold leading-[0.8] tracking-[0.04em] text-[rgba(11,22,28,0.03)] lg:block" aria-hidden="true">WAS</div>
