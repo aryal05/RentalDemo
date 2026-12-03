@@ -81,7 +81,7 @@ export async function listVehicles({ forceRefresh = false }: { forceRefresh?: bo
   if (error) throw error;
   
   // Normalize and include all images from vehicle_images table
-  const vehicles = (data || []).map(row => {
+  const vehicles = (data || []).map((row: any) => {
     const vehicle = normalizeVehicle(row);
     if (!vehicle) return null;
     
@@ -100,7 +100,7 @@ export async function listVehicles({ forceRefresh = false }: { forceRefresh?: bo
     }
     
     return vehicle;
-  }).filter((v): v is Vehicle => v !== null);
+  }).filter((v: any): v is Vehicle => v !== null);
   
   vehicleCache = { data: vehicles, ts: Date.now() };
   return vehicles;

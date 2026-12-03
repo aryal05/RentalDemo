@@ -101,8 +101,8 @@ export default function AdminVehicles() {
     setLoading(false);
   };
   useEffect(() => { fetchVehicles(); }, []);
-  useEffect(() => { supabase.from('vendors').select('*').eq('status', 'active').order('name').then(({ data }) => setVendors(data || [])); }, []);
-  useEffect(() => { supabase.from('vendor_enquiries').select('*').eq('status', 'approved').order('created_at', { ascending: false }).then(({ data }) => setApprovedVendorSources(data || [])); }, []);
+  useEffect(() => { supabase.from('vendors').select('*').eq('status', 'active').order('name').then(({ data }: { data: any[] }) => setVendors(data || [])); }, []);
+  useEffect(() => { supabase.from('vendor_enquiries').select('*').eq('status', 'approved').order('created_at', { ascending: false }).then(({ data }: { data: any[] }) => setApprovedVendorSources(data || [])); }, []);
 
   useEffect(() => {
     const vendorId = searchParams?.get('vendor');

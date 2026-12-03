@@ -1,5 +1,3 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
-
 export type BookingDocumentAttachment = {
   filename: string;
   content: Buffer;
@@ -22,7 +20,7 @@ const filenameWithOriginalFormat = (name: string, mimeType: string) => {
   return `${clean}${extensionForMime(mimeType)}`;
 };
 
-export async function getBookingDocumentBundle(db: SupabaseClient, booking: any, deliveryEvent = 'trip_start') {
+export async function getBookingDocumentBundle(db: any, booking: any, deliveryEvent = 'trip_start') {
   const documents: any[] = [];
   if (booking.vehicle_id) {
     const { data, error } = await db.from('vehicle_documents').select('*').eq('vehicle_id', booking.vehicle_id);
@@ -75,7 +73,7 @@ export async function getBookingDocumentBundle(db: SupabaseClient, booking: any,
   return { attachments, deliveries };
 }
 
-export async function recordBookingDocumentDeliveries(db: SupabaseClient, deliveries: any[], sent: boolean) {
+export async function recordBookingDocumentDeliveries(db: any, deliveries: any[], sent: boolean) {
   if (!deliveries.length) return;
   const rows = deliveries.map((row) => sent && row.delivery_status === 'sent'
     ? row

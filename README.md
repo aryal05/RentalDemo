@@ -1,80 +1,44 @@
-# ASSelf — Self Drive Car Rental (Nepal)
+# Rental OS
 
-Nepal's self-drive car rental platform built with **Next.js 14 (App Router)**, **TypeScript**, **Tailwind CSS**, and **Supabase**.
+Rental OS is a responsive, admin-only vehicle rental management system built with Next.js 14, TypeScript, Tailwind CSS, and Chart.js.
 
-## Tech Stack
+This repository is configured as a standalone demo. It uses seeded local data and browser localStorage, so it does not require Supabase, Cloudinary, Resend, or any database credentials.
 
-- **Framework:** Next.js 14 (App Router)
-- **Language:** TypeScript
-- **Styling:** Tailwind CSS
-- **Backend / DB / Auth:** Supabase
-- **Charts:** Chart.js + react-chartjs-2
-- **PDF / Print:** jsPDF, jspdf-autotable, react-to-print
-- **Icons:** lucide-react, qrcode.react
+## Included admin modules
 
-## Project Structure
+- Dashboard and analytics
+- Bookings and customers
+- Fleet and vehicle management
+- Drivers, inspections, and maintenance
+- Invoices, payments, expenses, and billing
+- Reports, reviews, notifications, pricing, vendors, settings, and audit logs
 
-```
-.
-├── public/                 # Static assets (images, etc.)
-├── src/
-│   ├── app/                # App Router pages
-│   │   ├── admin/          # Admin dashboard (bookings, vehicles, payments, etc.)
-│   │   ├── booking/        # Booking flow
-│   │   ├── vehicles/       # Vehicle catalog + detail pages
-│   │   ├── vendor-enquiry/ # Vendor onboarding form
-│   │   ├── contact/        # Contact form
-│   │   ├── layout.tsx      # Root layout + providers
-│   │   └── page.tsx        # Homepage
-│   ├── components/         # Reusable UI (Toast, layout, admin, ui)
-│   ├── context/            # React context (Auth, Theme, Role)
-│   ├── lib/                # Supabase client + validation helpers
-│   └── services/           # Data-access services (bookings, billing, catalog)
-├── supabase/               # SQL migrations / setup scripts
-├── next.config.js
-├── tailwind.config.ts
-└── tsconfig.json
+## Run locally
+
+```bash
+npm install
+npm run dev
 ```
 
-## Local Development
+Open [http://localhost:3000/admin](http://localhost:3000/admin).
 
-1. Install dependencies:
-   ```bash
-   npm install
-   ```
-2. Create your environment file:
-   ```bash
-   cp .env.example .env.local
-   ```
-   Then fill in your Supabase URL and anon key.
-3. Run the dev server:
-   ```bash
-   npm run dev
-   ```
-   Open [http://localhost:3000](http://localhost:3000).
+The application opens directly at the admin dashboard with demo data. Changes made in forms are stored in the browser for the current demo environment.
 
-## Available Scripts
+## Production verification
 
-| Script          | Description                       |
-| --------------- | --------------------------------- |
-| `npm run dev`   | Start the development server      |
-| `npm run build` | Create a production build         |
-| `npm run start` | Run the production build locally  |
-| `npm run lint`  | Run ESLint                        |
+```bash
+npm run build
+npm run start
+```
 
-## Deploying to Vercel
+## Deploy to Vercel
 
-1. Push this repository to GitHub/GitLab/Bitbucket.
-2. In Vercel, click **New Project** and import the repo.
-3. Vercel auto-detects Next.js — leave the build settings at their defaults
-   (Build Command `next build`, Output `.next`). The **Root Directory** is the
-   repository root.
-4. Add the environment variables under **Settings → Environment Variables**:
-   - `NEXT_PUBLIC_SUPABASE_URL`
-   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-5. Click **Deploy**.
+Import this repository into Vercel. Vercel automatically detects the Next.js framework.
 
-## Database Setup
+- Framework preset: Next.js
+- Build command: `npm run build`
+- Install command: `npm install`
+- Output directory: leave the default
+- Environment variables: none required
 
-SQL scripts for the Supabase schema live in the `supabase/` folder. Run them in
-the Supabase SQL Editor to provision tables and policies.
+The local `/api/send-email` endpoint is a static-demo simulator used by admin actions. It does not send external email or require secrets.

@@ -102,13 +102,6 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
     } catch {}
   }, []);
 
-  // Auth check - redirect to login if not authenticated
-  useEffect(() => {
-    if (!authLoading && !user && pathname !== '/admin/login') {
-      router.push('/admin/login');
-    }
-  }, [user, authLoading, pathname, router]);
-
   // If on login page, don't show layout
   if (pathname === '/admin/login') {
     return <>{children}</>;
@@ -123,12 +116,10 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
     );
   }
 
-  // If not authenticated, show nothing (will redirect)
-  if (!user) {
-    return null;
-  }
-
-  const role = profile?.role || 'admin';
+  // Rental OS demo mode keeps the admin workspace open without authentication.
+  const demoUser = user || { id: 'admin-001', email: 'admin@rentalos.local' };
+  const demoProfile = profile || { id: demoUser.id, email: demoUser.email || 'admin@rentalos.local', full_name: 'Alex Morgan', role: 'super_admin' };
+  const role = demoProfile.role || 'super_admin';
   const navItems = getNavItems(role);
 
   const doSearch = async (q: string) => {
@@ -166,7 +157,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   };
 
   const initials = (() => {
-    const fullName = profile?.full_name || user?.email?.split('@')[0] || 'Admin';
+    const fullName = demoProfile.full_name || demoUser.email?.split('@')[0] || 'Admin';
     const nameParts = fullName.trim().split(' ');
     if (nameParts.length >= 2) {
       return (nameParts[0][0] + nameParts[nameParts.length - 1][0]).toUpperCase();
@@ -174,7 +165,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
     return fullName.slice(0, 2).toUpperCase();
   })();
 
-  const displayName = profile?.full_name || user?.email?.split('@')[0] || 'Admin';
+  const displayName = demoProfile.full_name || demoUser.email?.split('@')[0] || 'Admin';
   const roleDisplay = (() => {
     switch(role) {
       case 'super_admin': return 'Super Admin';
@@ -183,11 +174,11 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
       default: return 'Admin';
     }
   })();
-  const avatarUrl = profile?.avatar_url || profile?.profile_image_url;
+  const avatarUrl = demoProfile.avatar_url || demoProfile.profile_image_url;
 
   const handleLogout = async () => {
     await signOut();
-    router.push('/admin/login');
+    router.push('/admin');
   };
 
   const toggleGroup = (groupId: string) => {
@@ -241,7 +232,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   };
 
   return (
-    <div className="relative min-h-screen bg-[radial-gradient(circle_at_top_left,#ffffff_0%,#f5f1e8_55%,#ece7dc_100%)] dark:bg-[radial-gradient(circle_at_top_left,#1f2b31_0%,#11181d_52%,#0b1014_100%)]">
+    <div className="admin-shell relative min-h-screen bg-[radial-gradient(circle_at_top_left,#ffffff_0%,#f5f1e8_55%,#ece7dc_100%)] dark:bg-[radial-gradient(circle_at_top_left,#1f2b31_0%,#11181d_52%,#0b1014_100%)]">
       <div className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
         <div className="absolute -left-20 -top-24 h-72 w-72 rounded-full bg-[radial-gradient(circle,#f08f5f42,transparent_68%)]"></div>
         <div className="absolute right-0 top-20 h-80 w-80 rounded-full bg-[radial-gradient(circle,#1f766833,transparent_70%)]"></div>
@@ -252,16 +243,16 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
         <aside className={`sticky top-0 hidden h-screen flex-col overflow-hidden border-r border-black/10 bg-white/75 backdrop-blur-xl transition-[width,padding,opacity,border] duration-300 lg:flex dark:border-white/10 dark:bg-black/20 ${sidebarCollapsed ? 'lg:w-0 lg:px-0 lg:py-0 lg:border-r-0 lg:opacity-0 lg:pointer-events-none' : 'w-[300px] p-5'}`}>
           <div className={`flex h-full flex-col transition-[transform,opacity] duration-300 ${sidebarCollapsed ? 'lg:-translate-x-3 lg:opacity-0 lg:pointer-events-none' : ''}`}>
             <div className="mb-6">
-              <p className="text-xs font-bold uppercase tracking-[0.2em] text-slate-500 dark:text-slate-400">Control Center</p>
-              <h1 className="text-xl font-extrabold tracking-[-0.03em]">Fleet Admin</h1>
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-slate-500 dark:text-slate-400">Rental OS System</p>
+              <h1 className="text-xl font-extrabold tracking-[-0.03em]">Rental OS</h1>
             </div>
             <nav className="scroll-thin flex-1 space-y-2 overflow-y-auto">
               {navItems.map(renderNavItem)}
             </nav>
             <div className="mt-4 rounded-xl border border-[#1f7668]/20 bg-[#1f7668]/10 p-4 dark:border-[#1f7668]/30 dark:bg-[#1f7668]/20">
               <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#1f7668] dark:text-[#5bbfb5]">Live System</p>
-              <p className="mt-1 text-sm font-semibold">Realtime Booking Sync</p>
-              <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">Latency <span className="font-mono font-bold">41ms</span> <span className="ml-1 inline-block h-2 w-2 animate-pulseDot rounded-full bg-emerald-500"></span></p>
+              <p className="mt-1 text-sm font-semibold">Local Demo Data</p>
+              <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">Static mode <span className="ml-1 inline-block h-2 w-2 animate-pulseDot rounded-full bg-emerald-500"></span></p>
             </div>
             <button onClick={handleLogout} className="mt-4 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:-translate-y-0.5 hover:border-slate-400 dark:border-white/10 dark:bg-white/5 dark:text-slate-100 dark:hover:border-white/30 dark:hover:bg-white/10">Logout</button>
           </div>
@@ -332,11 +323,18 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
             </div>
           </header>
 
-          <main className="px-4 py-4 sm:px-6 sm:py-5">
+          <main className="admin-main px-4 py-4 sm:px-6 sm:py-5">
             <section className="space-y-4">
               {children}
             </section>
           </main>
+
+          <nav className="mobile-bottom-nav lg:hidden" aria-label="Quick navigation">
+            <Link href="/admin" className="mobile-bottom-nav__item"><span className="material-symbols-outlined">dashboard</span><span>Home</span></Link>
+            <Link href="/admin/bookings" className="mobile-bottom-nav__item"><span className="material-symbols-outlined">calendar_month</span><span>Bookings</span></Link>
+            <Link href="/admin/vehicles" className="mobile-bottom-nav__item"><span className="material-symbols-outlined">directions_car</span><span>Fleet</span></Link>
+            <button type="button" onClick={() => setMobileOpen(true)} className="mobile-bottom-nav__item"><span className="material-symbols-outlined">menu</span><span>More</span></button>
+          </nav>
         </div>
 
         {/* Mobile Sidebar */}

@@ -110,3 +110,29 @@
   background-color: rgba(255, 255, 255, 0.05);
   box-shadow: none;
 }
+
+/* Rental OS responsive shell: touch-friendly, scroll-safe, and app-like on small screens. */
+html, body { max-width: 100%; overflow-x: hidden; }
+.admin-shell { min-height: 100dvh; }
+.admin-main { min-width: 0; padding-bottom: max(1.25rem, env(safe-area-inset-bottom)); }
+.admin-main .overflow-x-auto { -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
+.mobile-bottom-nav { position: sticky; bottom: 0; z-index: 30; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.25rem; border-top: 1px solid rgba(24, 34, 39, 0.1); background: rgba(255, 255, 255, 0.92); padding: 0.45rem 0.6rem max(0.45rem, env(safe-area-inset-bottom)); backdrop-filter: blur(18px); }
+.dark .mobile-bottom-nav, [data-theme='dark'] .mobile-bottom-nav { border-color: rgba(255, 255, 255, 0.1); background: rgba(14, 23, 28, 0.94); }
+.mobile-bottom-nav__item { display: flex; min-height: 3.25rem; flex-direction: column; align-items: center; justify-content: center; gap: 0.15rem; border-radius: 0.85rem; color: #64748b; font-size: 0.68rem; font-weight: 700; text-decoration: none; }
+.mobile-bottom-nav__item .material-symbols-outlined { font-size: 1.3rem; }
+.mobile-bottom-nav__item:hover, .mobile-bottom-nav__item:focus-visible { background: rgba(31, 118, 104, 0.1); color: #1f7668; outline: none; }
+@media (max-width: 1023px) {
+  .admin-main { padding-bottom: 5.75rem; }
+  .admin-main .admin-panel { border-radius: 1.1rem; }
+}
+@media (min-width: 1024px) {
+  .mobile-bottom-nav { display: none !important; }
+}
+@media (max-width: 640px) {
+  .admin-main { padding-left: 0.75rem; padding-right: 0.75rem; padding-top: 0.75rem; }
+  .admin-main form[class*="grid"], .admin-main .grid[class*="grid-cols-2"], .admin-main .grid[class*="grid-cols-3"], .admin-main .grid[class*="grid-cols-4"], .admin-main .grid[class*="grid-cols-5"] { grid-template-columns: minmax(0, 1fr) !important; }
+  .admin-main [class*="col-span-"] { grid-column: auto / span 1 !important; }
+  .admin-main input, .admin-main select, .admin-main textarea, .admin-main button:not(.mobile-bottom-nav__item) { min-height: 2.65rem; }
+  .admin-main table { min-width: 42rem; }
+  [role="dialog"] { max-height: calc(100dvh - 1rem); max-width: calc(100vw - 1rem) !important; overflow-y: auto; }
+}

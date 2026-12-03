@@ -20,7 +20,7 @@ export default function AdminLogin() {
 
   // Clear any stale/corrupted session when the login page mounts
   useEffect(() => {
-    supabase.auth.getSession().then(({ error }) => {
+    supabase.auth.getSession().then(({ error }: { error?: any }) => {
       if (error) {
         console.warn('Clearing stale session on login page:', error.message);
         supabase.auth.signOut();
@@ -73,13 +73,13 @@ export default function AdminLogin() {
       <div className="relative w-full max-w-md">
         {/* Logo/Brand Section */}
         <div className="text-center mb-8">
-          <Link href="/" className="inline-block group">
+          <div className="inline-block group">
             <h1 className="text-4xl font-extrabold tracking-tight">
               <span className="text-[#E58C4E]">AS</span>
               <span className="text-white">Self</span>
             </h1>
-            <p className="text-white/60 text-sm mt-1 group-hover:text-white/80 transition">Admin Portal</p>
-          </Link>
+            <p className="text-white/60 text-sm mt-1 group-hover:text-white/80 transition">Rental OS System</p>
+          </div>
         </div>
 
         {/* Login Card */}
@@ -94,7 +94,7 @@ export default function AdminLogin() {
                 </svg>
               </div>
               <div>
-                <h2 className="text-white text-xl font-bold">Admin Sign In</h2>
+                <h2 className="text-white text-xl font-bold">Rental OS Sign In</h2>
                 <p className="text-white/70 text-sm">Secure dashboard access</p>
               </div>
             </div>
@@ -216,21 +216,16 @@ export default function AdminLogin() {
               </button>
             </form>
 
-            {/* Back to home */}
+            {/* Local demo note */}
             <div className="mt-8 pt-6 border-t border-white/10 text-center">
-              <Link href="/" className="inline-flex items-center gap-2 text-sm text-white/60 hover:text-white transition">
-                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M19 12H5M12 19l-7-7 7-7"/>
-                </svg>
-                Back to Website
-              </Link>
+              <span className="text-sm text-white/50">Rental OS local static environment</span>
             </div>
           </div>
         </div>
 
         {/* Footer */}
         <p className="text-center text-white/40 text-sm mt-8">
-          © {new Date().getFullYear()} ASSelf Car Rental. All rights reserved.
+          © {new Date().getFullYear()} Rental OS. Local static demo.
         </p>
       </div>
     </div>
